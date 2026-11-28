@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { usePricing } from '../src/lib/pricing';
 import { Check, ChevronLeft, ChevronRight, Copy, Download, FolderOpen, Lock, Play, X } from 'lucide-react';
 import type { Product, PromptKitPublic, PromptKitPrivate } from '../src/lib/store';
-import { formatPrice } from '../src/lib/store';
 import { loadKitPrivate, loadKitPublic, loadProgress, saveProgress } from '../src/lib/promptKit';
 import { useAuth } from '../src/lib/auth';
 import { usePurchase } from '../src/lib/purchase';
@@ -21,6 +21,7 @@ const Ring: React.FC<{ p: number; label: string }> = ({ p, label }) => (
 export const PromptKitViewer: React.FC<{ product: Product }> = ({ product }) => {
   const { user, profile } = useAuth();
   const { buy, claimFree, isLoggedIn, paying } = usePurchase();
+  const { price: localPrice } = usePricing();
   const [kit, setKit] = useState<PromptKitPublic | null>(null);
   const [priv, setPriv] = useState<PromptKitPrivate | null>(null);
   const [locked, setLocked] = useState(false);
@@ -303,7 +304,7 @@ export const PromptKitViewer: React.FC<{ product: Product }> = ({ product }) => 
                       onClick={() => (product.free ? claimFree(product) : buy(product))}
                       disabled={paying === product.id}
                       className="yef-shine h-11 px-5 rounded-xl bg-[#FF7A1A] text-black font-extrabold text-sm disabled:opacity-60">
-                      {paying === product.id ? 'Opening payment…' : !isLoggedIn ? 'Login to unlock' : product.free ? 'Get free' : `Unlock all — ${formatPrice(product.price)}`}
+                      {paying === product.id ? 'Opening payment…' : !isLoggedIn ? 'Login to unlock' : product.free ? 'Get free' : `Unlock all — ${localPrice(product.price)}`}
                     </button>
                   </div>
                 </div>

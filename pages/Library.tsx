@@ -1,16 +1,18 @@
 import React, { useState } from 'react';
+import { usePricing } from '../src/lib/pricing';
 import { motion } from 'framer-motion';
 import { Download, ExternalLink, Library as LibraryIcon, Lock, MessageCircle, Play, ShoppingBag, Sparkles } from 'lucide-react';
 import { AssetGenerator } from '../components/AssetGenerator';
 import { PromptKitViewer } from '../components/PromptKitViewer';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../src/lib/auth';
-import { formatPrice, getPostPurchaseRecommendations, hasClaimedFreeAssets, hasFreeAssets, useStore } from '../src/lib/store';
+import { getPostPurchaseRecommendations, hasClaimedFreeAssets, hasFreeAssets, useStore } from '../src/lib/store';
 import { getWhatsAppLink } from '../src/lib/site';
 import { RateWidget } from '../components/ReviewsSection';
 
 export const Library: React.FC = () => {
   const { user, profile, signIn } = useAuth();
+  const { price: localPrice } = usePricing();
   const { store } = useStore();
   const [openId, setOpenId] = useState<string | null>(null);
 
@@ -221,7 +223,7 @@ export const Library: React.FC = () => {
                           <div className="p-4 flex flex-col flex-1">
                             <h3 className="font-semibold text-sm mb-2 flex-1 line-clamp-2">{title}</h3>
                             <span className={`font-bold text-sm ${item.price === 0 ? "text-[#25D366]" : "text-white"}`}>
-                              {formatPrice(item.price)}
+                              {localPrice(item.price)}
                             </span>
                           </div>
                         </Link>

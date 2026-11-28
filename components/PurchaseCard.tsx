@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from "react";
+import { usePricing } from '../src/lib/pricing';
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, Copy, CreditCard, Download, Link as LinkIcon, Lock, Tag, Timer, X, ChevronDown, ChevronUp, Sparkles } from "lucide-react";
 import { Link } from "react-router-dom";
-import { applyCoupon, DEFAULT_CHECKOUT_HELP, formatPrice, getFreeAssetsClaimId, getPostPurchaseRecommendations, hasFreeAssets, isCourseLive, useStore } from "../src/lib/store";
+import { applyCoupon, DEFAULT_CHECKOUT_HELP, getFreeAssetsClaimId, getPostPurchaseRecommendations, hasFreeAssets, isCourseLive, useStore } from "../src/lib/store";
 import type { Course, Product } from "../src/lib/store";
 import { preloadRazorpay, useFirstBuyerDiscount, usePurchase } from "../src/lib/purchase";
 import { useAuth } from "../src/lib/auth";
@@ -23,6 +24,7 @@ export const PurchaseCard: React.FC<{
   const { store } = useStore();
   const { profile, signIn } = useAuth();
   const { owns, claimFree, claimFreeAssets, buy, isLoggedIn, paying, checkoutFailed } = usePurchase();
+  const { price: localPrice, isIndia, country } = usePricing();
   const firstBuyer = useFirstBuyerDiscount();
   const owned = owns(item.id);
   const freeAssetsClaimed = item.kind === "product" && owns(getFreeAssetsClaimId(item.id));
@@ -185,10 +187,10 @@ export const PurchaseCard: React.FC<{
         <div className="flex items-center gap-3 p-3">
           <div className="min-w-0">
             <div className="text-lg font-bold text-white">
-              {formatPrice(finalPrice)}
+              {localPrice(finalPrice)}
             </div>
             {item.originalPrice && item.originalPrice > finalPrice && (
-              <div className="text-[11px] text-zinc-500 line-through">₹{item.originalPrice.toLocaleString("en-IN")}</div>
+              <div className="text-[11px] text-zinc-500 line-through">{localPrice(item.originalPrice)}</div>
             )}
           </div>
           <button
@@ -233,20 +235,25 @@ export const PurchaseCard: React.FC<{
       <div className="flex items-baseline justify-between mb-1">
         <div className="flex items-baseline gap-2">
           <span className="text-3xl font-bold text-white">
-            {formatPrice(finalPrice)}
+            {localPrice(finalPrice)}
           </span>
           {(item.originalPrice && item.originalPrice > finalPrice) && (
             <span className="text-zinc-600 line-through text-sm">
-              ₹{item.originalPrice.toLocaleString("en-IN")}
+              {localPrice(item.originalPrice)}
             </span>
           )}
         </div>
         {saved > 0 && (
           <span className="text-[10px] uppercase tracking-widest font-bold text-[#25D366]">
-            Save ₹{saved.toLocaleString("en-IN")}
+            Save {localPrice(saved)}
           </span>
         )}
       </div>
+      {!isIndia && !item.free && (
+        <div className="text-[11px] text-zinc-500 mb-1">
+          Price for your country ({country}) · card payment is charged in ₹ (INR)
+        </div>
+      )}
 
       {firstBuyerWins && (
         <div className="mt-2 mb-1 flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-bold text-amber-400">
@@ -259,7 +266,7 @@ export const PurchaseCard: React.FC<{
       {applied && !firstBuyerWins && (
         <div className="mt-1 mb-4 flex items-center gap-2 text-xs text-[#25D366]">
           <Check size={13} />
-          Coupon <span className="font-mono font-semibold">{applied.code}</span> applied · -₹{applied.discount.toLocaleString("en-IN")}
+          Coupon <span className="font-mono font-semibold">{applied.code}</span> applied · -{localPrice(applied.discount)}
           <button onClick={clearCoupon} className="ml-auto text-zinc-500 hover:text-white">
             <X size={13} />
           </button>

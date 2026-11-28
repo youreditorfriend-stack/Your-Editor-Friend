@@ -1,8 +1,9 @@
 import React from "react";
+import { usePricing } from '../src/lib/pricing';
 import { AnimatePresence, motion } from "framer-motion";
 import { CreditCard, Download, Flame, GraduationCap, Lock, Sparkles, Tag, Timer, X } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
-import { formatPrice, getDiscountPercent, type Recommendation } from "../src/lib/store";
+import { getDiscountPercent, type Recommendation } from "../src/lib/store";
 import { useFirstBuyerDiscount, usePurchase } from "../src/lib/purchase";
 import { formatCountdown } from "./PurchaseCard";
 
@@ -26,6 +27,7 @@ export const PostPurchaseRecommendations: React.FC<{
 }> = ({ open, onClose, purchasedTitle, savedAmount = 0, recommendations }) => {
   const navigate = useNavigate();
   const { owns, claimFree, buy, isLoggedIn, paying } = usePurchase();
+  const { price: localPrice } = usePricing();
   const firstBuyer = useFirstBuyerDiscount();
 
   // Still worth popping just for the savings flex when there is nothing
@@ -69,7 +71,7 @@ export const PostPurchaseRecommendations: React.FC<{
                 </h2>
                 {savedAmount > 0 && (
                   <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-[#25D366]/15 border border-[#25D366]/30 px-3 py-1 text-xs font-bold text-[#25D366]">
-                    🎉 You saved ₹{savedAmount.toLocaleString("en-IN")} on this purchase
+                    🎉 You saved {localPrice(savedAmount)} on this purchase
                   </div>
                 )}
               </div>
@@ -129,13 +131,13 @@ export const PostPurchaseRecommendations: React.FC<{
                         {firstBuyer.active && item.price > 0 && !owned ? (
                           <span className="flex items-baseline gap-1.5">
                             <span className="font-bold text-sm text-amber-400">
-                              {formatPrice(Math.max(0, item.price - Math.round(item.price * (firstBuyer.percent / 100))))}
+                              {localPrice(Math.max(0, item.price - Math.round(item.price * (firstBuyer.percent / 100))))}
                             </span>
-                            <span className="text-[10px] text-zinc-600 line-through">{formatPrice(item.price)}</span>
+                            <span className="text-[10px] text-zinc-600 line-through">{localPrice(item.price)}</span>
                           </span>
                         ) : (
                           <span className="font-bold text-sm text-white">
-                            {formatPrice(item.price)}
+                            {localPrice(item.price)}
                           </span>
                         )}
                         {owned ? (

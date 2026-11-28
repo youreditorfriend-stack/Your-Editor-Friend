@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { usePricing } from '../src/lib/pricing';
 import { motion } from "framer-motion";
 import { Navigate, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Play, X } from "lucide-react";
@@ -24,6 +25,7 @@ type Kind = "product" | "course";
 export const ItemDetail: React.FC<{ kind: Kind }> = ({ kind }) => {
   const { id = "" } = useParams<{ id: string }>();
   const { store, loading } = useStore();
+  const { price: localPrice } = usePricing();
   const navigate = useNavigate();
   const detail = useDetailContext();
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -257,7 +259,7 @@ export const ItemDetail: React.FC<{ kind: Kind }> = ({ kind }) => {
                         <div className="font-semibold text-white line-clamp-2">{c.title}</div>
                         <div className="text-xs text-zinc-500 mt-1 line-clamp-1">{c.tagline}</div>
                         <div className="text-sm font-bold text-white mt-2 flex items-center gap-2">
-                          {c.free ? "FREE" : `₹${c.price.toLocaleString("en-IN")}`}
+                          {c.free ? "FREE" : localPrice(c.price)}
                           <ArrowRight size={13} className="text-[#FF7A1A] group-hover:translate-x-0.5 transition-transform" />
                         </div>
                       </div>

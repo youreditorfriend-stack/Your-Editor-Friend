@@ -1,9 +1,9 @@
 import React from 'react';
+import { usePricing } from '../src/lib/pricing';
 import { motion } from 'framer-motion';
 import { Check, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Product } from '../src/lib/store';
-import { formatPrice } from '../src/lib/store';
 import { usePurchase } from '../src/lib/purchase';
 
 // Store v2 card: image first at its OWN aspect ratio (16:9, 1:1, 4:5…) so it
@@ -11,6 +11,7 @@ import { usePurchase } from '../src/lib/purchase';
 // opens the detail page, where the one-click Buy lives.
 export const ProductCard: React.FC<{ product: Product; index?: number }> = ({ product: p, index = 0 }) => {
   const { owns } = usePurchase();
+  const { price: localPrice } = usePricing();
   const owned = owns(p.id);
   const hasDiscount = !!p.originalPrice && p.originalPrice > p.price;
 
@@ -76,10 +77,10 @@ export const ProductCard: React.FC<{ product: Product; index?: number }> = ({ pr
           <div className="flex items-center justify-between mt-2 md:mt-2.5 gap-2">
             <div className="flex items-baseline gap-1.5 min-w-0">
               <span className={`font-extrabold text-[15px] md:text-[17px] ${p.free ? 'text-[#3DDC84]' : 'text-white'}`}>
-                {formatPrice(p.price)}
+                {localPrice(p.price)}
               </span>
               {hasDiscount && (
-                <span className="hidden sm:inline text-zinc-500 line-through text-xs">₹{p.originalPrice!.toLocaleString('en-IN')}</span>
+                <span className="hidden sm:inline text-zinc-500 line-through text-xs">{localPrice(p.originalPrice!)}</span>
               )}
             </div>
             <span className="text-[#FF7A1A] text-xs md:text-[13px] font-bold whitespace-nowrap group-hover:translate-x-0.5 transition-transform">

@@ -1,13 +1,15 @@
 import React from 'react';
+import { usePricing } from '../src/lib/pricing';
 import { motion } from 'framer-motion';
 import { Check, Clock, CreditCard, Download, Lock, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useStore, formatPrice, isCourseLive } from '../src/lib/store';
+import { useStore, isCourseLive } from '../src/lib/store';
 import { usePurchase } from '../src/lib/purchase';
 
 export const Courses: React.FC = () => {
   const { store, loading } = useStore();
   const { owns, claimFree, buy, isLoggedIn, paying } = usePurchase();
+  const { price: localPrice } = usePricing();
   const courses = (store?.courses || []).filter(c => c.enabled);
 
   React.useEffect(() => {
@@ -82,10 +84,10 @@ export const Courses: React.FC = () => {
 
                     {/* Pricing */}
                     <div className="flex items-baseline gap-3 mb-4 md:mb-5">
-                      <span className="text-2xl md:text-3xl font-bold text-white">{formatPrice(c.price)}</span>
+                      <span className="text-2xl md:text-3xl font-bold text-white">{localPrice(c.price)}</span>
                       {c.originalPrice ? (
                         <>
-                          <span className="text-zinc-600 line-through">₹{c.originalPrice.toLocaleString('en-IN')}</span>
+                          <span className="text-zinc-600 line-through">{localPrice(c.originalPrice)}</span>
                           <span className="text-[#25D366] text-sm font-semibold">
                             {Math.round((1 - c.price / c.originalPrice) * 100)}% off
                           </span>

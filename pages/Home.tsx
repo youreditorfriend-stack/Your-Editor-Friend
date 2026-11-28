@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
+import { usePricing } from '../src/lib/pricing';
 import { motion, type Variants } from 'framer-motion';
 import { ArrowRight, Youtube, Briefcase, Film, Bell } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useStore, usePageEnabled, sortByPinned, getProductCategories, isCourseLive, formatPrice, sectionOn } from '../src/lib/store';
+import { useStore, usePageEnabled, sortByPinned, getProductCategories, isCourseLive, sectionOn } from '../src/lib/store';
 import { YOUTUBE, useYouTubeStats, getWhatsAppLink } from '../src/lib/site';
 import { ProductCard, ProductMasonry } from '../components/ProductCard';
 import { BundleShowcase } from '../components/BundleShowcase';
@@ -60,6 +61,7 @@ const SectionHead: React.FC<{ title: string; sub?: string; to?: string; cta?: st
 
 export const Home: React.FC = () => {
   const { store, loading } = useStore();
+  const { price: localPrice } = usePricing();
   const yt = useYouTubeStats();
   const isEnabled = usePageEnabled();
   const [cat, setCat] = useState('all');
@@ -226,7 +228,7 @@ export const Home: React.FC = () => {
                     <div className="flex-1 min-w-0">
                       {!live && <span className="text-[10px] font-bold tracking-wide text-zinc-400 border border-zinc-600 px-1.5 py-0.5 rounded">COMING SOON</span>}
                       <h3 className="text-[15px] md:text-base font-bold leading-snug mt-1 line-clamp-2">{c.title}</h3>
-                      {live && <div className="text-sm font-extrabold mt-0.5">{formatPrice(c.price)}</div>}
+                      {live && <div className="text-sm font-extrabold mt-0.5">{localPrice(c.price)}</div>}
                     </div>
                     {live ? (
                       <Link to={`/courses/${c.id}`} className="shrink-0 text-[13px] font-bold text-[#FF7A1A] whitespace-nowrap">View →</Link>

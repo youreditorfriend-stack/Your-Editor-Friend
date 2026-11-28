@@ -1,4 +1,5 @@
 import React from 'react';
+import { usePricing } from '../src/lib/pricing';
 import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -12,6 +13,7 @@ const FAN: [number, number, number][] = [[-38, -6, -12], [38, -6, 12], [-14, 4, 
 // + one-click buy on the right. Buying grants every product in the bundle.
 export const BundleShowcase: React.FC<{ bundle: Bundle; store: StoreData }> = ({ bundle: b, store }) => {
   const { owns, buy, isLoggedIn, paying } = usePurchase();
+  const { price: localPrice } = usePricing();
   const items = bundleProducts(store, b);
   const value = bundleValue(items);
   const savePct = value > b.price ? Math.round(((value - b.price) / value) * 100) : 0;
@@ -76,7 +78,7 @@ export const BundleShowcase: React.FC<{ bundle: Bundle; store: StoreData }> = ({
                 {owns(p.id) ? (
                   <span className="text-[#3DDC84] text-xs flex items-center gap-1"><Check size={12} /> Owned</span>
                 ) : (
-                  <s className="text-zinc-500 text-xs">₹{p.price.toLocaleString('en-IN')}</s>
+                  <s className="text-zinc-500 text-xs">{localPrice(p.price)}</s>
                 )}
               </Link>
             </motion.div>
@@ -86,9 +88,9 @@ export const BundleShowcase: React.FC<{ bundle: Bundle; store: StoreData }> = ({
         <div className="flex items-end justify-between gap-3 mb-4">
           <div>
             {value > b.price && (
-              <div className="text-xs text-zinc-500 mb-1">Separately <s>₹{value.toLocaleString('en-IN')}</s></div>
+              <div className="text-xs text-zinc-500 mb-1">Separately <s>{localPrice(value)}</s></div>
             )}
-            <div className="text-[34px] md:text-[38px] font-extrabold leading-none">₹{b.price.toLocaleString('en-IN')}</div>
+            <div className="text-[34px] md:text-[38px] font-extrabold leading-none">{localPrice(b.price)}</div>
           </div>
           {savePct > 0 && (
             <motion.span

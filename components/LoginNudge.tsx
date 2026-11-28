@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { usePricing } from '../src/lib/pricing';
 import { X } from 'lucide-react';
 import type { Course, Product } from '../src/lib/store';
-import { formatPrice } from '../src/lib/store';
 import { useAuth } from '../src/lib/auth';
 import { usePurchase } from '../src/lib/purchase';
 
@@ -11,6 +11,7 @@ import { usePurchase } from '../src/lib/purchase';
 export const LoginNudge: React.FC<{ item: Product | Course }> = ({ item }) => {
   const { user, loading } = useAuth();
   const { buy, claimFree, paying } = usePurchase();
+  const { price: localPrice } = usePricing();
   const [show, setShow] = useState(false);
   const key = `yef-nudge-${item.id}`;
 
@@ -52,7 +53,7 @@ export const LoginNudge: React.FC<{ item: Product | Course }> = ({ item }) => {
           className="yef-shine mt-3 w-full h-12 rounded-xl bg-[#FF7A1A] text-black font-extrabold text-[15px] flex items-center justify-center gap-2 disabled:opacity-60"
         >
           <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden><path fill="#000" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.5l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.9 6.1C12.5 13.6 17.8 9.5 24 9.5zM46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.4 5.7c4.3-4 7.2-9.9 7.2-17.4zM10.6 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C1 16.6 0 20.2 0 24s1 7.4 2.7 10.7l7.9-6.1zM24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.2-8.5 2.2-6.2 0-11.5-4.1-13.4-9.9l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg>
-          {paying === item.id ? 'Opening…' : free ? 'Login & get it free' : `Login & buy — ${formatPrice(item.price)}`}
+          {paying === item.id ? 'Opening…' : free ? 'Login & get it free' : `Login & buy — ${localPrice(item.price)}`}
         </button>
       </div>
     </div>
