@@ -3,7 +3,11 @@
 // under Vercel Hobby's 12-function limit.
 //   action "r2-usage" → total size + file count of the Cloudflare R2 bucket,
 //                        and the 8 biggest files.
+//   action "sheet-sales" { key, days } → paid Razorpay sales for the owner's
+//                        Google Sheet (no customer details). Its script sends
+//                        its own key instead of an idToken.
 // NOTE: self-contained (no relative imports) — see create-order.ts.
+import crypto from "crypto";
 import { AwsClient } from "aws4fetch";
 
 const ADMIN_EMAILS = ["youreditorfriend@gmail.com"];
@@ -57,9 +61,60 @@ async function r2Usage() {
   };
 }
 
+// SHA-256 of the random key kept in the Google Sheet's script. The key has 244
+// random bits, so its hash is safe in a public repo.
+const SHEET_KEY_HASH = "b96f4aa9be190f36c23c4b5434a78bd7a4d78f98707167d8fde57781e51b85c6";
+
+function isSheet(key: unknown) {
+  if (typeof key !== "string" || key.length < 32) return false;
+  const got = crypto.createHash("sha256").update(key).digest();
+  return crypto.timingSafeEqual(got, Buffer.from(SHEET_KEY_HASH, "hex"));
+}
+
+async function sheetSales(days: number) {
+  const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
+  if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) throw new Error("Razorpay not configured");
+  const auth = "Basic " + Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString("base64");
+  const from = Math.floor(Date.now() / 1000) - days * 86400;
+  const sales: any[] = [];
+  for (let skip = 0; ; skip += 100) {
+    const r = await fetch(`https://api.razorpay.com/v1/orders?count=100&skip=${skip}&from=${from}&expand[]=payments`, { headers: { Authorization: auth } });
+    if (!r.ok) throw new Error(`Razorpay orders failed (${r.status})`);
+    const orders = (await r.json()).items || [];
+    for (const o of orders) {
+      const n = o.notes || {};
+      if (!n.itemId) continue; // not a sale made by this site
+      for (const p of o.payments?.items || []) {
+        if (p.status !== "captured" && p.status !== "refunded") continue;
+        sales.push({
+          id: `WEB-${p.id}`,
+          at: new Date(p.created_at * 1000).toISOString(),
+          type: n.kind === "titlecard" ? "Service" : "Product",
+          product: String(n.itemName || "").trim(),
+          qty: 1,
+          amount: p.amount / 100,
+          fee: p.fee == null ? null : p.fee / 100, // includes GST
+          refunded: (p.amount_refunded || 0) / 100,
+          coupon: n.couponCode || "",
+        });
+      }
+    }
+    if (orders.length < 100) return { sales };
+  }
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
   const { idToken, action } = req.body || {};
+  if (action === "sheet-sales") {
+    if (!isSheet(req.body.key)) return json(res, 401, { error: "Not authorised" });
+    try {
+      return json(res, 200, await sheetSales(Math.min(Math.max(Number(req.body.days) || 45, 1), 730)));
+    } catch (e) {
+      console.error("sheet sales failed:", e);
+      return json(res, 500, { error: "Failed" });
+    }
+  }
   try { await assertAdmin(idToken); } catch { return json(res, 401, { error: "Not authorised" }); }
   try {
     if (action === "r2-usage") return json(res, 200, await r2Usage());
