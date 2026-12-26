@@ -85,6 +85,50 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
+  // A portfolio video someone shared: /portfolio?v=<YouTube id>.
+  if (kind === "work") {
+    const host = (req.headers["x-forwarded-host"] || req.headers.host) as string;
+    const proto = ((req.headers["x-forwarded-proto"] as string) || "https").split(",")[0];
+    const origin = `${proto}://${host}`;
+    let html = "";
+    try {
+      html = await (await fetch(`${origin}/index.html`)).text();
+      if (/^[\w-]{6,20}$/.test(id)) {
+        const d = (await adminDb().doc("portfolio/data").get()).data() || {};
+        const work = (d.portfolio || [])
+          .filter((c: any) => c.enabled !== false)
+          .flatMap((c: any) => c.projects || [])
+          .find((p: any) => p.enabled !== false && String(p.youtubeId || p.url || p.link || "").includes(id));
+        // The newest works (src/lib/recentWorks.ts) have their poster on this site. An unknown path returns the page, not an image.
+        const poster = `${origin}/works/${id}.jpg`;
+        const own = !work && ((await fetch(poster, { method: "HEAD" })).headers.get("content-type") || "").startsWith("image/");
+        if (work || own) {
+          const name = work ? work.title : "Latest work";
+          const title = own ? "Want a video like this?" : `Want a video like this? ${name}`;
+          const desc = "Watch it, choose how many you need and book it on WhatsApp.";
+          const image = own ? poster : `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
+          const tags = [
+            `<meta property="og:type" content="website">`,
+            `<meta property="og:url" content="${esc(`${origin}/portfolio?v=${id}`)}">`,
+            `<meta property="og:title" content="${esc(title)}">`,
+            `<meta property="og:description" content="${esc(desc)}">`,
+            `<meta property="og:image" content="${esc(image)}">`,
+            `<meta name="twitter:card" content="summary_large_image">`,
+            `<title>${esc(`${name} | Your Editor Friend`)}</title>`,
+          ].join("\n    ");
+          html = html.replace(/<title>[^<]*<\/title>/i, "").replace(/<\/head>/i, () => `    ${tags}\n  </head>`);
+        }
+      }
+    } catch (e) {
+      console.error("item-page work failed:", e);
+    }
+    // The page itself still works without the preview tags.
+    if (!html) { res.status(302).setHeader("Location", "/portfolio").send(""); return; }
+    res.status(200).setHeader("Content-Type", "text/html; charset=utf-8")
+      .setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600").send(html);
+    return;
+  }
+
   if (!id || (kind !== "product" && kind !== "course")) {
     res.status(400).send("Bad request");
     return;

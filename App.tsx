@@ -5,7 +5,7 @@
 */
 
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Routes, Route } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { PageGate } from './components/PageGate';
 import { Home } from './pages/Home';
@@ -13,6 +13,7 @@ import { Products } from './pages/Products';
 import { Courses } from './pages/Courses';
 import { Services } from './pages/Services';
 import { PortfolioPage } from './pages/PortfolioPage';
+import { PricesPage } from './pages/PricesPage';
 import { About } from './pages/About';
 import { Contact } from './pages/Contact';
 import { Library } from './pages/Library';
@@ -28,7 +29,6 @@ import { ToastProvider, ConfirmProvider, PromptProvider, Spinner } from './src/c
 // the homepage/catalogue no longer has to download, parse, and execute that
 // weight before becoming interactive.
 const Admin = lazy(() => import('./src/components/Admin'));
-const CustomQuotePage = lazy(() => import('./components/CustomQuotePage').then(m => ({ default: m.CustomQuotePage })));
 const TitleCard = lazy(() => import('./pages/TitleCard'));
 
 const RouteFallback: React.FC = () => (
@@ -82,11 +82,12 @@ const App: React.FC = () => {
             <Route path="/courses/:id" element={<PageGate id="courses"><ItemDetail kind="course" /></PageGate>} />
             <Route path="/services" element={<PageGate id="services"><Services /></PageGate>} />
             <Route path="/portfolio" element={<PageGate id="portfolio"><PortfolioPage /></PageGate>} />
+            <Route path="/prices" element={<PageGate id="portfolio"><PricesPage /></PageGate>} />
             <Route path="/about" element={<PageGate id="about"><About /></PageGate>} />
             <Route path="/contact" element={<PageGate id="contact"><Contact /></PageGate>} />
             <Route path="/my-library" element={<Library />} />
           </Route>
-          <Route path="/custom-quote" element={<Suspense fallback={<RouteFallback />}><CustomQuotePage /></Suspense>} />
+          <Route path="/custom-quote" element={<Navigate to="/prices" replace />} />
           <Route path="/titlecard" element={<Suspense fallback={<RouteFallback />}><TitleCard /></Suspense>} />
           <Route path="/admin" element={<AdminRoute />} />
         </Routes>

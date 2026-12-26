@@ -3,7 +3,7 @@ import { addDoc, arrayUnion, collection, doc, updateDoc } from "firebase/firesto
 import type { User } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { useAuth } from "./auth";
-import { getWhatsAppLink } from "./site";
+import { openWhatsApp } from "./lead";
 import { FIRST_BUYER_DISCOUNT_PERCENT, firstBuyerWindowRemainingMs, getFreeAssetsClaimId } from "./store";
 import type { Bundle, Course, Product } from "./store";
 
@@ -156,7 +156,7 @@ export function usePurchase() {
     const name = "name" in item ? item.name : item.title;
     const msg = `Hi Janish! I want to buy *${name}* (₹${item.price}).\nMy login email: ${email || user?.email}\nPlease share the payment details!`;
     logCheckout(item, "whatsapp_fallback");
-    window.open(getWhatsAppLink(msg), "_blank");
+    openWhatsApp(msg);
   };
 
   const buy = async (item: Buyable, couponCode?: string) => {

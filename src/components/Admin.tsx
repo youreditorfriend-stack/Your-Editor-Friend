@@ -15,12 +15,14 @@ import { SortableContext, verticalListSortingStrategy, rectSortingStrategy, useS
 import { CSS } from "@dnd-kit/utilities";
 import { ImageField } from "./ImageField";
 import { FileField } from "./FileField";
+import { PortfolioBulkAdd } from "./PortfolioBulkAdd";
 import { StudioAnalytics } from "./StudioAnalytics";
 import { StudioComments } from "./StudioComments";
 import { AdminPagesPanel, AdminProductsPanel, AdminCoursesPanel, AdminUsersPanel, AdminCouponsPanel, AdminBundlesPanel } from "./AdminStore";
 import { PromptKitEditor } from "./PromptKitEditor";
 import { AdminPayments, useProblemCount } from "./AdminPayments";
 import { AdminSupport } from "./AdminSupport";
+import { AdminLeads } from "./AdminLeads";
 import { AdminReviews } from "./AdminReviews";
 import { InstallAppButton } from "./InstallApp";
 import { ItemEditor } from "./ItemEditor";
@@ -78,7 +80,7 @@ import {
 } from "lucide-react";
 
 // Types
-type TabType = "titlecard" | "overview" | "products" | "bundles" | "payments" | "support" | "reviews" | "email" | "storage" | "courses" | "projects" | "pages" | "comments" | "users" | "coupons" | "quote" | "settings";
+type TabType = "leads" | "titlecard" | "overview" | "products" | "bundles" | "payments" | "support" | "reviews" | "email" | "storage" | "courses" | "projects" | "pages" | "comments" | "users" | "coupons" | "quote" | "settings";
 
 interface ActiveWorkspace {
   id: string;
@@ -123,6 +125,7 @@ const NAV_GROUPS = [
   {
     title: "People",
     items: [
+      { id: "leads", label: "WhatsApp clients", icon: <MessageSquare size={17} /> },
       { id: "users", label: "Customers", icon: <Users size={17} /> },
       { id: "support", label: "Support helper", icon: <LifeBuoy size={17} /> },
       { id: "email", label: "Send email", icon: <Mail size={17} /> },
@@ -1129,6 +1132,7 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
               {activeTab === "payments" && (
                 <AdminPayments onOpenSupport={(em) => { setSupportEmail(em); setActiveTab("support"); }} />
               )}
+              {activeTab === "leads" && <AdminLeads />}
               {activeTab === "support" && <AdminSupport initialEmail={supportEmail} />}
               {activeTab === "reviews" && <AdminReviews />}
 
@@ -1190,6 +1194,15 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
                       Add Video
                     </Button>
                   </div>
+
+                  <PortfolioBulkAdd
+                    categories={categories}
+                    onDone={(added) => {
+                      const nextList = [...projects, ...added.map((p, i) => ({ ...p, order: projects.filter(x => x.category === p.category).length + i }))];
+                      setProjects(nextList);
+                      return handleSave(undefined, undefined, undefined, nextList);
+                    }}
+                  />
 
                   {/* Categories */}
                   <Card>
@@ -1271,6 +1284,19 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
                         </div>
 
                         <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 flex-wrap">
+                          <input
+                            type="number"
+                            min={0}
+                            step={500}
+                            aria-label="Price for one video like this"
+                            placeholder="₹ price"
+                            value={proj.price || ""}
+                            onChange={(e) => {
+                              const price = Number(e.target.value) || 0;
+                              setProjects(projects.map(p => p.id === proj.id ? { ...p, price } : p));
+                            }}
+                            className="bg-zinc-950 border border-white/10 rounded-lg px-2.5 py-1 text-[10px] font-mono text-white outline-none w-20"
+                          />
                           <select
                             value={proj.category}
                             onChange={(e) => {

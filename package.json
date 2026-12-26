@@ -10,7 +10,9 @@
     "preview": "vite preview",
     "lint": "tsc --noEmit",
     "test:ppp": "node scripts/sync-ppp.mjs --check && tsx scripts/ppp.test.ts",
-    "sync:ppp": "node scripts/sync-ppp.mjs"
+    "sync:ppp": "node scripts/sync-ppp.mjs",
+    "test:prices": "node scripts/sync-prices.mjs --check && tsx scripts/portfolio.test.ts && tsx scripts/lead.test.ts",
+    "sync:prices": "node scripts/sync-prices.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

@@ -3,12 +3,16 @@
 // under Vercel Hobby's 12-function limit.
 //   action "r2-usage" → total size + file count of the Cloudflare R2 bucket,
 //                        and the 8 biggest files.
+//   action "leads"    → the latest 200 people who pressed a WhatsApp button,
+//                        with the country the server saw (saved by geo.ts).
 //   action "sheet-sales" { key, days } → paid Razorpay sales for the owner's
 //                        Google Sheet (no customer details). Its script sends
 //                        its own key instead of an idToken.
 // NOTE: self-contained (no relative imports) — see create-order.ts.
 import crypto from "crypto";
 import { AwsClient } from "aws4fetch";
+import { cert, getApps, initializeApp } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
 
 const ADMIN_EMAILS = ["youreditorfriend@gmail.com"];
 const FIREBASE_API_KEY = "AIzaSyBqgmzrNelS701uQ1ngLvcoatUkcBuiRic";
@@ -103,6 +107,14 @@ async function sheetSales(days: number) {
   }
 }
 
+async function leads() {
+  if (!getApps().length) {
+    initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || "{}")) });
+  }
+  const snap = await getFirestore().collection("leads").orderBy("at", "desc").limit(200).get();
+  return { leads: snap.docs.map(d => d.data()) };
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
   const { idToken, action } = req.body || {};
@@ -118,6 +130,7 @@ export default async function handler(req: any, res: any) {
   try { await assertAdmin(idToken); } catch { return json(res, 401, { error: "Not authorised" }); }
   try {
     if (action === "r2-usage") return json(res, 200, await r2Usage());
+    if (action === "leads") return json(res, 200, await leads());
     return json(res, 400, { error: "Unknown action" });
   } catch (e: any) {
     console.error("admin api failed:", e);
