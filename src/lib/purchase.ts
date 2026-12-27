@@ -4,6 +4,7 @@ import type { User } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { useAuth } from "./auth";
 import { openWhatsApp } from "./lead";
+import { record } from "./behaviour";
 import { FIRST_BUYER_DISCOUNT_PERCENT, firstBuyerWindowRemainingMs, getFreeAssetsClaimId } from "./store";
 import type { Bundle, Course, Product } from "./store";
 
@@ -21,9 +22,10 @@ export function logCheckout(
   stage: CheckoutStage,
   extra: { orderId?: string; paymentId?: string; amount?: number; reason?: string; coupon?: string } = {}
 ) {
+  const name = "name" in item ? item.name : item.title;
+  record(`buy_${stage}`, name || item.id);
   const u = auth.currentUser;
   if (!u) return;
-  const name = "name" in item ? item.name : item.title;
   addDoc(collection(db, "checkoutEvents"), {
     uid: u.uid,
     email: (u.email || "").toLowerCase(),
@@ -108,7 +110,8 @@ export function usePurchase() {
   const ensureLogin = async (item: Buyable, kind: IntentKind): Promise<User | null> => {
     if (auth.currentUser) return auth.currentUser;
     saveIntent(item.id, kind);
-    try { await signIn(); } catch (e) { console.warn("Sign-in cancelled", e); return null; }
+    record("login_asked");
+    try { await signIn(); record("login_done"); } catch (e) { record("login_cancelled"); console.warn("Sign-in cancelled", e); return null; }
     const u = auth.currentUser;
     if (u) clearIntent();
     return u;

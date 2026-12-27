@@ -21,8 +21,16 @@ const ADMIN_EMAILS = ["youreditorfriend@gmail.com"];
 const FIREBASE_API_KEY = "AIzaSyBqgmzrNelS701uQ1ngLvcoatUkcBuiRic";
 const OFFER_DOC = "store/titlecard";
 // ₹ prices. KEEP IN SYNC with src/config/titlecardPricing.ts (api/ can't import src/).
-const EDIT_PRICE = 599;
-const FILE_PRICE = 149;
+// Only cards listed here can be paid for on the site. file: fixed template price; without it the product's own price counts.
+// Who bought the template alone pays only the difference. The 4-card offer is already cheaper, so it gives no difference.
+const OFFER_ID = "bundle-titlecards-2027";
+const EDIT_CARDS: Record<string, { name: string; productId: string; edit: number; file?: number }> = {
+  scene: { name: "Scene", productId: "product-1794393927890", edit: 599, file: 249 },
+  leo: { name: "Leo", productId: "product-1784754373472", edit: 599 },
+  karuppu: { name: "Karuppu", productId: "product-1784320953849", edit: 1499 },
+  madharasi: { name: "Madharasi", productId: "product-1784322492885", edit: 599 },
+  rj: { name: "RJ Balaji card", productId: "product-1784318689091", edit: 599 },
+};
 
 // Keep in sync with src/lib/titlecard.ts (DEFAULT_OFFER)
 const DEFAULTS = {
@@ -124,12 +132,18 @@ export default async function handler(req: any, res: any) {
         if (!/^[A-Z0-9 .&'!-]*$/.test(top + big)) return json(res, 400, { error: "Use English letters only" });
         const offer = await loadOffer(db);
         if (offer.open === false) return json(res, 409, { error: "Booking is closed right now" });
-        let upgrade = false;
-        if (offer.fileProductId) {
-          const us = await db.doc(`users/${user.uid}`).get();
-          upgrade = ((us.data()?.purchases || []) as string[]).includes(offer.fileProductId);
+        const key = String(body.card || "scene");
+        const card = Object.hasOwn(EDIT_CARDS, key) ? EDIT_CARDS[key] : null;
+        if (!card) return json(res, 400, { error: "Ask for this title card's edit on WhatsApp" });
+        const us = await db.doc(`users/${user.uid}`).get();
+        const bought = (us.data()?.purchases || []) as string[];
+        const upgrade = bought.includes(card.productId) && !bought.includes(OFFER_ID);
+        let file = card.file;
+        if (upgrade && file === undefined) {
+          const products = ((await db.doc("store/data").get()).data()?.products || []) as any[];
+          file = Number(products.find(p => p.id === card.productId)?.price) || 0;
         }
-        const amount = upgrade ? EDIT_PRICE - FILE_PRICE : EDIT_PRICE;
+        const amount = upgrade ? Math.max(1, card.edit - (file || 0)) : card.edit;
         const rzp = new Razorpay({ key_id: keyId, key_secret: keySecret });
         const order = await rzp.orders.create({
           amount: Math.round(amount * 100), currency: "INR",
@@ -139,7 +153,8 @@ export default async function handler(req: any, res: any) {
         await db.doc(`editDrafts/${order.id}`).set({
           uid: user.uid, userEmail: user.email, top, big, pose: "On WhatsApp", photos: [],
           name: clean(body.name, 80) || big, phone: "", email: user.email || "", note: "Photos on WhatsApp",
-          showOk: false, simple: true, amount, slotPrice: EDIT_PRICE, upgrade, couponCode: "", couponOff: 0,
+          cardName: card.name, productId: card.productId,
+          showOk: false, simple: true, amount, slotPrice: card.edit, upgrade, couponCode: "", couponOff: 0,
           createdAt: new Date().toISOString(),
         });
         return json(res, 200, { orderId: order.id, amount: order.amount, currency: order.currency, keyId, itemName: "Title card edit", upgrade, price: amount });

@@ -5,6 +5,9 @@
 //                        and the 8 biggest files.
 //   action "leads"    → the latest 200 people who pressed a WhatsApp button,
 //                        with the country the server saw (saved by geo.ts).
+//   action "visits" { days } → what the latest 1000 visitors did (saved by geo.ts).
+//   action "visits-backup" { key, since } → the same, oldest first, 300 at a time, for the daily copy on the
+//                        owner's computer. That script sends its own key too.
 //   action "sheet-sales" { key, days } → paid Razorpay sales for the owner's
 //                        Google Sheet (no customer details). Its script sends
 //                        its own key instead of an idToken.
@@ -69,10 +72,13 @@ async function r2Usage() {
 // random bits, so its hash is safe in a public repo.
 const SHEET_KEY_HASH = "b96f4aa9be190f36c23c4b5434a78bd7a4d78f98707167d8fde57781e51b85c6";
 
-function isSheet(key: unknown) {
+// Same idea for the backup script (website-agent/behaviour-backup, not in this repo).
+const BACKUP_KEY_HASH = "e6be2544da14573b9247f96f0820e7b3af45740bff0acb3fe21695b0aa4a759e";
+
+function keyFits(key: unknown, hash: string) {
   if (typeof key !== "string" || key.length < 32) return false;
   const got = crypto.createHash("sha256").update(key).digest();
-  return crypto.timingSafeEqual(got, Buffer.from(SHEET_KEY_HASH, "hex"));
+  return crypto.timingSafeEqual(got, Buffer.from(hash, "hex"));
 }
 
 async function sheetSales(days: number) {
@@ -107,11 +113,26 @@ async function sheetSales(days: number) {
   }
 }
 
-async function leads() {
+function adminDb() {
   if (!getApps().length) {
     initializeApp({ credential: cert(JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT || "{}")) });
   }
-  const snap = await getFirestore().collection("leads").orderBy("at", "desc").limit(200).get();
+  return getFirestore();
+}
+
+async function visits(days: number) {
+  const since = new Date(Date.now() - days * 86400000).toISOString();
+  const snap = await adminDb().collection("visits").where("last", ">=", since).orderBy("last", "desc").limit(1000).get();
+  return { visits: snap.docs.map(d => d.data()) };
+}
+
+async function visitsBackup(since: string) {
+  const snap = await adminDb().collection("visits").where("last", ">=", since).orderBy("last", "asc").limit(300).get();
+  return { visits: snap.docs.map(d => d.data()), more: snap.size === 300 };
+}
+
+async function leads() {
+  const snap = await adminDb().collection("leads").orderBy("at", "desc").limit(200).get();
   return { leads: snap.docs.map(d => d.data()) };
 }
 
@@ -119,7 +140,7 @@ export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
   const { idToken, action } = req.body || {};
   if (action === "sheet-sales") {
-    if (!isSheet(req.body.key)) return json(res, 401, { error: "Not authorised" });
+    if (!keyFits(req.body.key, SHEET_KEY_HASH)) return json(res, 401, { error: "Not authorised" });
     try {
       return json(res, 200, await sheetSales(Math.min(Math.max(Number(req.body.days) || 45, 1), 730)));
     } catch (e) {
@@ -127,9 +148,21 @@ export default async function handler(req: any, res: any) {
       return json(res, 500, { error: "Failed" });
     }
   }
+  if (action === "visits-backup") {
+    if (!keyFits(req.body.key, BACKUP_KEY_HASH)) return json(res, 401, { error: "Not authorised" });
+    const since = String(req.body.since || "2026-01-01");
+    if (!/^\d{4}-\d\d-\d\d[\dT:.Z]*$/.test(since)) return json(res, 400, { error: "Bad date" });
+    try {
+      return json(res, 200, await visitsBackup(since));
+    } catch (e) {
+      console.error("visits backup failed:", e);
+      return json(res, 500, { error: "Failed" });
+    }
+  }
   try { await assertAdmin(idToken); } catch { return json(res, 401, { error: "Not authorised" }); }
   try {
     if (action === "r2-usage") return json(res, 200, await r2Usage());
+    if (action === "visits") return json(res, 200, await visits(Math.min(Math.max(Number(req.body.days) || 7, 1), 365)));
     if (action === "leads") return json(res, 200, await leads());
     return json(res, 400, { error: "Unknown action" });
   } catch (e: any) {

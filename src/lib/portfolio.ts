@@ -5,7 +5,7 @@ import { KINDS, kindPrice, Market, money, quote, rupeePrice, VIDEO_KIND } from '
 import { RECENT } from './recentWorks';
 
 export interface Work {
-  id: string; // YouTube id, also used in shared links: /portfolio?v=<id>
+  id: string; // YouTube id, also used in shared links: /hire?v=<id>
   title: string;
   category: string;
   wide: boolean;
@@ -45,6 +45,12 @@ export function categoryLabel(raw: string): string {
   return LABELS[key] || key.charAt(0).toUpperCase() + key.slice(1);
 }
 
+// Owner's rule: every Ueir Organic video is AI + 3D. "AI ads" is only for ads made completely with AI.
+const CATEGORY_OF: Record<string, string> = {
+  MXTPffxQ48A: 'AI + 3D ads', mTo5yya3ago: 'AI + 3D ads', NgUHikVfDNs: 'AI + 3D ads',
+  hLh0h6Vj6w8: 'AI films',
+};
+
 export function tidyTitle(raw: string): string {
   const t = String(raw || '').trim()
     .replace(/verticle/gi, 'vertical')
@@ -76,7 +82,7 @@ export function parsePortfolio(d: any): PortfolioData {
     for (const p of projects) {
       const id = p.youtubeId || youtubeId(p.url || p.link);
       if (p.enabled === false || !id || works.some(w => w.id === id) || RECENT.some(r => r.yt === id)) continue;
-      works.push({ id, yt: id, title: tidyTitle(p.title), category, wide: p.orientation === 'horizontal' });
+      works.push({ id, yt: id, title: tidyTitle(p.title), category: CATEGORY_OF[id] || category, wide: p.orientation === 'horizontal' });
       added.set(id, Number(p.id) || 0); // the admin panel uses the time of adding as the id
 
       const known = VIDEO_KIND[id];
@@ -92,7 +98,7 @@ export function parsePortfolio(d: any): PortfolioData {
 
 export const eachPrice = (p: WorkPrice, m: Market) => (p.inr ? rupeePrice(p.inr, m) : kindPrice(p.kind!, m));
 
-export const workLink = (id: string) => `https://www.youreditorfriend.in/portfolio?v=${id}`;
+export const workLink = (id: string) => `https://www.youreditorfriend.in/hire?v=${id}`;
 
 export function whatsappText(w: Work, count: number, price: WorkPrice | undefined, m: Market, payFull: boolean): string {
   const lines = [

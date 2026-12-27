@@ -21,6 +21,14 @@ function json(res: any, status: number, body: any) {
 
 const SITE_URL = process.env.SITE_URL || "https://www.youreditorfriend.in";
 
+// 2027 title card offer. Stays here after the offer ends, so a late payment still unlocks. KEEP IN SYNC with OFFER_BUNDLE in src/config/titlecardPricing.ts.
+const OFFER_BUNDLE = {
+  id: "bundle-titlecards-2027",
+  name: "4 title cards, 2027 offer",
+  productIds: ["product-1794393927890", "product-1784754373472", "product-1784320953849", "product-1784322492885"],
+  price: 299,
+};
+
 async function sendPurchaseEmail(
   db: FirebaseFirestore.Firestore,
   uid: string,
@@ -41,7 +49,7 @@ async function sendPurchaseEmail(
   const found =
     (storeData.products || []).find((p: any) => p.id === itemId) ||
     (storeData.courses || []).find((c: any) => c.id === itemId) ||
-    (storeData.bundles || []).find((b: any) => b.id === itemId);
+    [OFFER_BUNDLE, ...(storeData.bundles || [])].find((b: any) => b.id === itemId);
   const itemName = found?.name || found?.title || "your item";
   const isCourse = !!found?.title;
 
@@ -155,6 +163,7 @@ async function confirmTitleCard(rzp: any, order: any, orderId: string, paymentId
     tx.set(db.doc(`editOrders/${id}`), {
       slot, uid: draft.uid, userEmail: draft.userEmail || "",
       name: draft.name, phone: draft.phone, email: draft.email || "",
+      cardName: draft.cardName || "Scene",
       top: draft.top, big: draft.big, pose: draft.pose, photos: draft.photos || [], note: draft.note || "",
       showOk: !!draft.showOk, shown: false, upgrade: !!draft.upgrade,
       paid: Math.round(Number(order.amount) / 100), orderId, paymentId,
@@ -162,7 +171,7 @@ async function confirmTitleCard(rzp: any, order: any, orderId: string, paymentId
       status: "new", revisionsUsed: 0, createdAt: new Date().toISOString(),
     });
     tx.set(draftRef, { doneId: id, slot, paymentId }, { merge: true });
-    return { id, draft, already: false, full: false, slot, batch, fileProductId: offer.fileProductId || "" };
+    return { id, draft, already: false, full: false, slot, batch, fileProductId: draft.productId || offer.fileProductId || "" };
   });
 
   if (result.full) {
@@ -201,6 +210,7 @@ async function confirmTitleCard(rzp: any, order: any, orderId: string, paymentId
       <div style="font-family:Arial;font-size:14px;line-height:1.7;max-width:520px">
         <h2 style="margin:0 0 8px">New booking ${result.id}</h2>
         <table style="border-collapse:collapse">
+          <tr><td style="color:#777;padding-right:14px">Title card</td><td><b>${esc(d.cardName || "Scene")}</b></td></tr>
           <tr><td style="color:#777;padding-right:14px">Top text</td><td><b>${esc(d.top || "—")}</b></td></tr>
           <tr><td style="color:#777;padding-right:14px">Big name</td><td><b>${esc(d.big)}</b></td></tr>
           <tr><td style="color:#777;padding-right:14px">Pose</td><td>${esc(d.pose)}</td></tr>
@@ -277,7 +287,7 @@ export default async function handler(req: any, res: any) {
     // A bundle grants itself plus every product inside it, so each product
     // appears in My Library on its own.
     const storeSnapForGrant = await db.doc("store/data").get();
-    const bundle = ((storeSnapForGrant.data() || {}).bundles || []).find((b: any) => b.id === itemId);
+    const bundle = [OFFER_BUNDLE, ...((storeSnapForGrant.data() || {}).bundles || [])].find((b: any) => b.id === itemId);
     const grantIds: string[] = [itemId, ...(Array.isArray(bundle?.productIds) ? bundle.productIds : [])];
 
     await db.doc(`users/${uid}`).set(

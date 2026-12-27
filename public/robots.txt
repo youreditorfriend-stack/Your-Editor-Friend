@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /admin
+Disallow: /my-library
+
+Sitemap: https://www.youreditorfriend.in/sitemap.xml

@@ -11,6 +11,10 @@
     <link rel="stylesheet" href="/index.css">
 
     <!-- Microsoft Clarity Analytics -->
+    <script>
+      // Home page during the 2027 offer: fetch the box pictures at once, so the opening starts with the page.
+      if (location.pathname === '/' && Date.now() < Date.parse('2027-01-03T23:59:59+05:30')) ['scene', 'leo', 'karuppu', 'madharasi'].forEach(function (n) { new Image().src = '/titlecard/box/' + n + '.webp'; });
+    </script>
     <script type="text/javascript">
         (function(c,l,a,r,i,t,y){
             c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};

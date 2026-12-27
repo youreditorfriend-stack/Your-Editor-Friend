@@ -125,7 +125,17 @@ function countryOf(req: any): string {
 // the discounted price without trusting anything sent by the client.
 // Title card project file price (₹). KEEP IN SYNC with PROJECT_FILE.price in
 // src/config/titlecardPricing.ts — api/ files can't import from src/ (see NOTE).
-const TITLECARD_FILE_PRICE = 149;
+const TITLECARD_FILE_PRICE = 249;
+
+// 2027 title card offer. KEEP IN SYNC with OFFER_BUNDLE in src/config/titlecardPricing.ts.
+const OFFER_BUNDLE = {
+  id: "bundle-titlecards-2027",
+  name: "4 title cards, 2027 offer",
+  productIds: ["product-1794393927890", "product-1784754373472", "product-1784320953849", "product-1784322492885"],
+  price: 299,
+  // Five extra minutes for someone who pressed Buy in the last seconds.
+  get enabled() { return Date.now() <= new Date("2027-01-03T23:59:59+05:30").getTime() + 5 * 60_000; },
+};
 
 async function loadStore(itemId: string) {
   const [snap, tc] = await Promise.all([
@@ -143,7 +153,7 @@ async function loadStore(itemId: string) {
     ...(d.products || []).map((p: any) => ({ id: p.id, price: p.price, name: p.name })),
     ...(d.courses || []).map((c: any) => ({ id: c.id, price: c.price, name: c.title })),
     // Bundles: only enabled ones can be bought.
-    ...(d.bundles || []).filter((b: any) => b.enabled).map((b: any) => ({ id: b.id, price: b.price, name: b.name })),
+    ...[OFFER_BUNDLE, ...(d.bundles || [])].filter((b: any) => b.enabled).map((b: any) => ({ id: b.id, price: b.price, name: b.name })),
   ];
   const item = items.find((i: any) => i.id === itemId) || null;
   return { item, coupons: (d.coupons || []) as any[] };

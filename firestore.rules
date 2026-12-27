@@ -152,6 +152,11 @@ service cloud.firestore {
       allow read, write: if isOwner(userId) && isValidId(productId);
     }
 
+    // What visitors did (visits/<id>, saved by /api/geo). Only the server may touch it: no browser, not even the
+    // admin's, can read, change or delete it, so the history cannot be lost by mistake.
+    match /stats/{id} { allow read, write: if false; }
+    match /visits/{visitId} { allow read, write: if false; }
+
     match /comments/{commentId} {
       allow read: if true; // Anyone can read comments
       allow create: if isVerifiedUser() 

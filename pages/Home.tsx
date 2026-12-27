@@ -1,14 +1,22 @@
 import React, { useMemo, useState } from 'react';
 import { usePricing } from '../src/lib/pricing';
 import { motion, type Variants } from 'framer-motion';
-import { ArrowRight, Youtube, Briefcase, Film, Bell } from 'lucide-react';
+import { ArrowRight, Youtube, Film, Bell } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { useStore, usePageEnabled, sortByPinned, getProductCategories, isCourseLive, sectionOn } from '../src/lib/store';
+import { useStore, usePageEnabled, sortByPinned, isCourseLive, sectionOn } from '../src/lib/store';
 import { YOUTUBE, useYouTubeStats, getWhatsAppLink } from '../src/lib/site';
-import { ProductCard, ProductMasonry } from '../components/ProductCard';
+import { FreeShelf, freeOrder, PaidShelf } from '../components/HomeShop';
+import { CardFilms } from '../components/CardFilms';
+import { HireBand } from '../components/HireBand';
+import { topInterest } from '../src/lib/interest';
+import { LoginNudge } from '../components/LoginNudge';
 import { BundleShowcase } from '../components/BundleShowcase';
 import { TestimonialsStrip } from '../components/TestimonialsStrip';
 import { HomeOfferCard } from '../components/HomeOfferCard';
+import { OfferBuyAgain, TitleCardOfferHero } from '../components/TitleCardOfferHero';
+import { TitleCardEdits } from '../components/TitleCardEdits';
+import { useOfferOn } from '../components/OfferTimer';
+import { OFFER_BUNDLE } from '../src/config/titlecardPricing';
 import { useTitleCardOffer, ORIGINAL_HERO } from '../src/lib/titlecard';
 
 const EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -60,15 +68,16 @@ const SectionHead: React.FC<{ title: string; sub?: string; to?: string; cta?: st
 );
 
 export const Home: React.FC = () => {
-  const { store, loading } = useStore();
+  const offerTime = useOfferOn();
+  // Arranged once, when the page opens, by what this visitor did before.
+  const [wants] = useState(() => topInterest('want:'));
+  const { store } = useStore();
   const { price: localPrice } = usePricing();
   const yt = useYouTubeStats();
   const isEnabled = usePageEnabled();
-  const [cat, setCat] = useState('all');
 
   const showProducts = isEnabled('products');
   const showCourses = isEnabled('courses');
-  const showServices = isEnabled('services');
   const showPortfolio = isEnabled('portfolio');
   const showYoutube = isEnabled('youtube');
 
@@ -76,10 +85,7 @@ export const Home: React.FC = () => {
     () => (showProducts ? sortByPinned((store?.products || []).filter(p => p.enabled)) : []),
     [store, showProducts]
   );
-  const categories = (store?.productCategories || []).filter(c => c.enabled && products.some(p => getProductCategories(p).includes(c.id)));
   const hasFree = products.some(p => p.free);
-  const filtered = cat === 'all' ? products : cat === 'free' ? products.filter(p => p.free) : products.filter(p => getProductCategories(p).includes(cat));
-  const shown = filtered.slice(0, 12);
 
   // Fan: featured/best-sellers first, 5 cards, centre card = strongest product.
   // Admin can hand-pick the 5 fan products (Show / hide → Home → fan);
@@ -94,29 +100,34 @@ export const Home: React.FC = () => {
   }, [products, layout]);
 
   const bundles = on("bundles") ? (store?.bundles || [])
-    .filter(b => b.enabled && b.productIds?.length)
+    .filter(b => b.enabled && b.productIds?.length && b.id !== OFFER_BUNDLE.id)
     .sort((a, b) => Number(!!b.featured) - Number(!!a.featured))
     .slice(0, 2) : [];
 
   const { offer: tc, loaded: tcLoaded } = useTitleCardOffer();
   const hero = tc.hero || ORIGINAL_HERO;
+  // While the 2027 offer runs it opens the page; the normal hero comes back when it ends.
+  const offerOn = offerTime && showProducts;
 
   const courses = showCourses && on("courses") ? (store?.courses || []).filter(c => c.enabled).slice(0, 2) : [];
 
   return (
     <div className="px-4 md:px-6 pb-20 overflow-x-clip">
+      {hasFree && <LoginNudge item={freeOrder(products)[0]} leaving />}
       <div className="max-w-[1200px] mx-auto">
 
+        {offerOn && <TitleCardOfferHero store={store} />}
+
         {/* ── HERO ── */}
-        <section className="text-center pt-8 md:pt-16 pb-6 md:pb-10">
+        {!offerOn && <section className="text-center pt-8 md:pt-16 pb-6 md:pb-10">
           <motion.span custom={0} variants={rise} initial="hidden" animate="show"
             className="inline-block text-[11px] md:text-xs font-semibold tracking-[0.15em] text-[#FF7A1A] bg-[#FF7A1A]/[0.12] px-3.5 py-1.5 rounded-full">
             {hero.tag}
           </motion.span>
-          <motion.h1 custom={1} variants={rise} initial="hidden" animate="show"
+          <motion.h2 custom={1} variants={rise} initial="hidden" animate="show"
             className="text-[clamp(32px,8.5vw,60px)] leading-[1.05] font-extrabold tracking-[-0.03em] mt-4 md:mt-5 mb-3">
             {hero.l1}<br /><span className="text-[#FF7A1A]">{hero.l2}</span>
-          </motion.h1>
+          </motion.h2>
           <motion.p custom={2} variants={rise} initial="hidden" animate="show"
             className="text-zinc-400 text-[15px] md:text-[17px] max-w-md mx-auto">
             {hero.sub}
@@ -129,7 +140,7 @@ export const Home: React.FC = () => {
               Browse templates <ArrowRight size={16} />
             </a>
             {hasFree && (
-              <a href="#shop" onClick={() => setCat('free')}
+              <a href="#free"
                 className="flex-1 sm:flex-none inline-flex items-center justify-center h-12 px-4 sm:px-6 rounded-xl border border-white/10 bg-[#131313] font-bold text-sm sm:text-[15px] whitespace-nowrap hover:border-white/25 transition">
                 Free packs
               </a>
@@ -144,7 +155,7 @@ export const Home: React.FC = () => {
             </motion.div>
           )}
 
-          {tcLoaded && tc.homeCard?.on && tc.open !== false && (
+          {!offerOn && tcLoaded && tc.homeCard?.on && tc.open !== false && (
             <motion.div custom={5} variants={rise} initial="hidden" animate="show"><HomeOfferCard offer={tc} /></motion.div>
           )}
 
@@ -169,41 +180,16 @@ export const Home: React.FC = () => {
             className="flex flex-wrap gap-1.5 sm:gap-2.5 justify-center mt-8 md:mt-10">
             <Pill>Instant download</Pill><Pill>UPI / Card</Pill><Pill>Lifetime access</Pill><Pill>Secure checkout</Pill>
           </motion.div>}
-        </section>
+        </section>}
 
-        {/* ── SHOP ── */}
-        {showProducts && on("shop") && (
-          <section id="shop" className="scroll-mt-28 pt-8 md:pt-12">
-            <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-4 px-4 md:mx-0 md:px-0 md:flex-wrap mb-4 md:mb-6">
-              {[{ id: 'all', label: 'All' }, ...categories, ...(hasFree ? [{ id: 'free', label: 'Free' }] : [])].map(c => (
-                <button key={c.id} onClick={() => setCat(c.id)}
-                  className={`shrink-0 whitespace-nowrap text-[13px] md:text-sm px-3.5 md:px-4 py-2 rounded-[10px] border transition ${
-                    cat === c.id ? 'bg-white text-black border-white font-semibold' : 'border-white/[0.08] text-zinc-400 hover:text-white hover:border-white/25'
-                  }`}>
-                  {c.label}
-                </button>
-              ))}
-            </div>
-
-            {loading ? (
-              <div className="text-center text-zinc-600 py-16">Loading…</div>
-            ) : shown.length === 0 ? (
-              <div className="text-center text-zinc-600 py-16 border border-dashed border-white/10 rounded-2xl">Nothing here yet.</div>
-            ) : (
-              <ProductMasonry>
-                {shown.map((p, i) => <ProductCard key={p.id} product={p} index={i} />)}
-              </ProductMasonry>
-            )}
-
-            {filtered.length > shown.length && (
-              <div className="text-center mt-4">
-                <Link to="/products" className="inline-flex items-center gap-1.5 h-11 px-5 rounded-xl border border-white/10 bg-[#131313] text-sm font-semibold hover:border-white/25">
-                  See all {filtered.length} <ArrowRight size={14} />
-                </Link>
-              </div>
-            )}
-          </section>
-        )}
+        {showPortfolio && wants === 'hire' && <HireBand />}
+        {showProducts && tc.open !== false && wants === 'edit' && <TitleCardEdits store={store} />}
+        {showProducts && tc.open !== false && <CardFilms store={store} offerOn={offerOn} />}
+        {showProducts && on("shop") && <PaidShelf products={products.filter(p => !p.free)} />}
+        {showProducts && tc.open !== false && wants !== 'edit' && <TitleCardEdits store={store} />}
+        {showPortfolio && wants !== 'hire' && <HireBand />}
+        {offerOn && <OfferBuyAgain store={store} />}
+        {showProducts && on("shop") && <FreeShelf products={products} />}
 
         {/* ── BUNDLES ── */}
         {store && bundles.length > 0 && (
@@ -259,20 +245,15 @@ export const Home: React.FC = () => {
               <p className="text-zinc-500 text-[13px] md:text-sm">{yt.subscribers} on YouTube · Tamil editing tutorials</p>
             </div>
           </div>
-          <div className="grid grid-cols-3 sm:flex gap-2">
+          <div className="flex gap-2">
             {showPortfolio && (
-              <Link to="/portfolio" className="inline-flex items-center justify-center gap-1.5 h-10 md:h-11 px-3 md:px-4 rounded-xl border border-white/10 bg-[#131313] text-[13px] font-semibold whitespace-nowrap hover:border-white/25">
-                <Film size={14} /> Portfolio
-              </Link>
+              <a href="/hire" target="_blank" className="inline-flex items-center justify-center gap-1.5 h-10 md:h-11 px-3 md:px-4 rounded-xl border border-white/10 bg-[#131313] text-[13px] font-semibold whitespace-nowrap hover:border-white/25">
+                <Film size={14} /> Hire an Editor
+              </a>
             )}
             <a href={YOUTUBE.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 h-10 md:h-11 px-3 md:px-4 rounded-xl border border-white/10 bg-[#131313] text-[13px] font-semibold whitespace-nowrap hover:border-white/25">
               <Youtube size={14} /> YouTube
             </a>
-            {showServices && (
-              <Link to="/services" className="inline-flex items-center justify-center gap-1.5 h-10 md:h-11 px-3 md:px-4 rounded-xl border border-white/10 bg-[#131313] text-[13px] font-semibold whitespace-nowrap hover:border-white/25">
-                <Briefcase size={14} /> Hire me
-              </Link>
-            )}
           </div>
         </motion.section>}
       </div>

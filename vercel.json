@@ -4,6 +4,8 @@
     {"source": "/products/:id", "destination": "/api/item-page?kind=product&id=:id"},
     {"source": "/courses/:id", "destination": "/api/item-page?kind=course&id=:id"},
     {"source": "/titlecard", "destination": "/api/item-page?kind=titlecard"},
+    {"source": "/hire", "has": [{"type": "query", "key": "v", "value": "(?<id>.+)"}], "destination": "/api/item-page?kind=work&id=:id"},
+    {"source": "/hire", "destination": "/api/item-page?kind=hire"},
     {"source": "/portfolio", "has": [{"type": "query", "key": "v", "value": "(?<id>.+)"}], "destination": "/api/item-page?kind=work&id=:id"},
     {"source": "/(.*)", "destination": "/index.html"}
   ]

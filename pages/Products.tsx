@@ -47,9 +47,15 @@ export const Products: React.FC = () => {
         ) : filtered.length === 0 ? (
           <div className="text-center text-zinc-600 py-20 border border-dashed border-white/10 rounded-2xl">No products in this category yet.</div>
         ) : (
-          <ProductMasonry>
-            {filtered.map((p, i) => <ProductCard key={p.id} product={p} index={i} />)}
-          </ProductMasonry>
+          // Paid and free never share a grid, so nobody has to guess which is which.
+          [filtered.filter(p => !p.free), filtered.filter(p => p.free)].map((list, k) => list.length > 0 && (
+            <section key={k} className={k ? 'mt-10 md:mt-14' : ''}>
+              {k === 1 && activeCat !== 'free' && <h2 className="text-[24px] md:text-[34px] font-extrabold tracking-tight mb-4 md:mb-6">Free packs</h2>}
+              <ProductMasonry>
+                {list.map((p, i) => <ProductCard key={p.id} product={p} index={i} />)}
+              </ProductMasonry>
+            </section>
+          ))
         )}
 
         {store && bundles.length > 0 && activeCat === 'all' && (

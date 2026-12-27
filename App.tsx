@@ -5,16 +5,15 @@
 */
 
 import React, { Suspense, lazy } from 'react';
-import { BrowserRouter as Router, Navigate, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { PageGate } from './components/PageGate';
 import { Home } from './pages/Home';
 import { Products } from './pages/Products';
 import { Courses } from './pages/Courses';
 import { Services } from './pages/Services';
-import { PortfolioPage } from './pages/PortfolioPage';
+import { HirePage } from './pages/HirePage';
 import { PricesPage } from './pages/PricesPage';
-import { About } from './pages/About';
 import { Contact } from './pages/Contact';
 import { Library } from './pages/Library';
 import { ItemDetail } from './pages/ItemDetail';
@@ -69,6 +68,9 @@ const AdminRoute: React.FC = () => {
   );
 };
 
+// Links shared before the page was renamed keep working.
+const OldPortfolio: React.FC = () => <Navigate to={`/hire${useLocation().search}`} replace />;
+
 const App: React.FC = () => {
   return (
     <AuthProvider>
@@ -81,9 +83,10 @@ const App: React.FC = () => {
             <Route path="/courses" element={<PageGate id="courses"><Courses /></PageGate>} />
             <Route path="/courses/:id" element={<PageGate id="courses"><ItemDetail kind="course" /></PageGate>} />
             <Route path="/services" element={<PageGate id="services"><Services /></PageGate>} />
-            <Route path="/portfolio" element={<PageGate id="portfolio"><PortfolioPage /></PageGate>} />
+            <Route path="/hire" element={<PageGate id="portfolio"><HirePage /></PageGate>} />
+            <Route path="/portfolio" element={<OldPortfolio />} />
             <Route path="/prices" element={<PageGate id="portfolio"><PricesPage /></PageGate>} />
-            <Route path="/about" element={<PageGate id="about"><About /></PageGate>} />
+            <Route path="/about" element={<Navigate to="/contact" replace />} />
             <Route path="/contact" element={<PageGate id="contact"><Contact /></PageGate>} />
             <Route path="/my-library" element={<Library />} />
           </Route>

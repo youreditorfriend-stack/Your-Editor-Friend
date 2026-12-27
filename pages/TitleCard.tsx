@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import "./titlecard.css";
 import { useAuth } from "../src/lib/auth";
 import { useStore } from "../src/lib/store";
@@ -10,7 +10,7 @@ import { createSimpleEditOrder, useTitleCardOffer } from "../src/lib/titlecard";
 import { loadRazorpay } from "../src/lib/purchase";
 import { track } from "../src/lib/track";
 import {
-  EDIT_TIERS, EXAMPLES, PROJECT_FILE, SEND_ON_WHATSAPP, SHOW_SOCIAL_PROOF, SOCIAL_PROOF_COUNT, paidMessage, waText,
+  EDIT_TIERS, EXAMPLES, OFFER_BUNDLE, PROJECT_FILE, SEND_ON_WHATSAPP, SHOW_SOCIAL_PROOF, SOCIAL_PROOF_COUNT, TITLE_CARDS, askEditMessage, paidMessage, waText,
 } from "../src/config/titlecardPricing";
 
 const Check = () => (
@@ -39,22 +39,27 @@ const TitleCard: React.FC = () => {
   const { buy, paying, owns } = usePurchase();
   const { list: testimonials } = useTestimonials(true);
 
-  const fileProduct = store?.products.find(p => p.id === offer.fileProductId);
-  const owned = !!offer.fileProductId && (owns(offer.fileProductId) || !!profile?.purchases?.includes(offer.fileProductId));
-  const reviews = testimonials.filter(t => t.text && (t.productId === "titlecard-edit" || (offer.fileProductId && t.productId === offer.fileProductId)));
+  // ?card=leo picks the card, so product pages and the home page can link to one.
+  const [params, setParams] = useSearchParams();
+  const card = TITLE_CARDS.find(c => c.key === params.get("card")) || TITLE_CARDS[0];
+  const isScene = card.key === "scene";
+  const fileProduct = store?.products.find(p => p.id === card.productId && p.enabled);
+  const filePrice = fileProduct?.price ?? (isScene ? PROJECT_FILE.price : 0);
+  const owned = owns(card.productId) || !!profile?.purchases?.includes(card.productId);
+  const reviews = testimonials.filter(t => t.text && (t.productId === "titlecard-edit" || t.productId === card.productId));
 
   useEffect(() => { document.title = "Your Name, Cinematic Title Card | Your Editor Friend"; }, []);
 
   // project file success event (owned flips true after a buy started here)
   const started = useRef(false);
-  useEffect(() => { if (owned && started.current) { started.current = false; track("project_file_payment_success", { price: PROJECT_FILE.price }); } }, [owned]);
+  useEffect(() => { if (owned && started.current) { started.current = false; track("project_file_payment_success", { price: filePrice, card: card.key }); } }, [owned]);
 
   const [toastMsg, setToastMsg] = useState("");
   const toast = (m: string) => { setToastMsg(m); setTimeout(() => setToastMsg(""), 2600); };
   const buyFile = () => {
     if (!fileProduct) return toast("Project file is coming soon");
     started.current = true;
-    track("project_file_checkout_started", { price: PROJECT_FILE.price });
+    track("project_file_checkout_started", { price: filePrice, card: card.key });
     buy(fileProduct);
   };
 
@@ -69,16 +74,23 @@ const TitleCard: React.FC = () => {
     io.observe(el); return () => io.disconnect();
   }, []);
 
-  const helpWa = getWhatsAppLink("Hi! I have a question about the SCENE title card.");
+  const helpWa = getWhatsAppLink(`Hi! I have a question about the ${card.name} title card.`);
   const fileBtn = (cls = "btn wa big") => owned
     ? <Link className="btn ghost big" to="/my-library">✓ Owned · My Library</Link>
-    : <button className={cls} onClick={buyFile} disabled={!!paying}>{fileProduct ? `Buy project file · ₹${PROJECT_FILE.price}` : "Coming soon"}</button>;
+    : <button className={cls} onClick={buyFile} disabled={!!paying}>{fileProduct ? `Buy template · ₹${filePrice}` : "Coming soon"}</button>;
 
-  // ── ₹599 edit: name on the site → Razorpay → WhatsApp (only after paying)
-  const editPrice = owned ? EDIT.price - PROJECT_FILE.price : EDIT.price;
+  // ── Paid edit: name on the site → Razorpay → WhatsApp (only after paying)
+  // The 4-card offer gives no upgrade price (same rule in api/titlecard.ts).
+  const upgrade = owned && !owns(OFFER_BUNDLE.id) && !profile?.purchases?.includes(OFFER_BUNDLE.id);
+  const editPrice = card.editPrice ? (upgrade ? card.editPrice - filePrice : card.editPrice) : 0;
+  const askEdit = getWhatsAppLink(askEditMessage(card.name));
+  const editBtn = editPrice
+    ? <button className="btn main big" onClick={() => openEdit()}>I edit it for you · ₹{editPrice}</button>
+    : <a className="btn main big" href={askEdit} target="_blank" rel="noopener noreferrer" onClick={() => track("edit_whatsapp_open", { card: card.key })}>I edit it for you · ask on WhatsApp</a>;
   const [sheet, setSheet] = useState(false);
   const [big, setBig] = useState("");
   const [top, setTop] = useState("");
+  useEffect(() => { onBig(params.get("name") || ""); }, []); // typed on the home page
   const [willSend, setWillSend] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -90,7 +102,7 @@ const TitleCard: React.FC = () => {
     if (/^\S+ \S+ /.test(s)) s = s.split(" ").filter(Boolean).slice(0, 2).join(" ");
     setBig(s.slice(0, 15));
   };
-  const waAfterPay = doneId ? waText(paidMessage(doneId, big.trim(), top.trim())) : "";
+  const waAfterPay = doneId ? waText(paidMessage(card.name, doneId, big.trim(), top.trim())) : "";
   const payEdit = async () => {
     setErr("");
     if (!big.trim()) return setErr("Type the name to show on the card");
@@ -99,7 +111,7 @@ const TitleCard: React.FC = () => {
     setBusy(true);
     try {
       track("edit_checkout_started", { price: editPrice });
-      const order = await createSimpleEditOrder(big.trim(), top.trim(), user?.displayName || "");
+      const order = await createSimpleEditOrder(card.key, big.trim(), top.trim(), user?.displayName || "");
       const ok = await loadRazorpay();
       if (!ok || !(window as any).Razorpay) throw new Error("Payment window didn't load. Check your internet and try again.");
       let finished = false;
@@ -121,7 +133,7 @@ const TitleCard: React.FC = () => {
               setDoneId(b.titlecard.id);
               track("edit_payment_success", { price: editPrice });
               // straight to WhatsApp (same tab — works in Instagram's in-app browser)
-              window.location.href = waText(paidMessage(b.titlecard.id, big.trim(), top.trim()));
+              window.location.href = waText(paidMessage(card.name, b.titlecard.id, big.trim(), top.trim()));
             } else setErr(b?.error || "Payment received but we couldn't confirm it. Message me on WhatsApp with your payment ID: " + resp.razorpay_payment_id);
           } catch {
             setErr("Payment received but the confirmation failed. Message me on WhatsApp with your payment ID: " + resp.razorpay_payment_id);
@@ -145,20 +157,32 @@ const TitleCard: React.FC = () => {
         </header>
 
         <div className="hero-one">
-          <div className="media">
-            <span className="badge-new">TITLE CARD</span>
-            <video ref={vidRef} src={offer.demoVideo} poster={offer.poster} autoPlay muted loop playsInline preload="metadata" />
-            <button className="sound" onClick={() => { const v = vidRef.current; if (!v) return; v.muted = !v.muted; if (!v.muted) { v.currentTime = 0; v.play(); } setMuted(v.muted); }}>
-              {muted ? "🔇 Tap for sound" : "🔊 Sound on"}
-            </button>
+          <h1>Your name. <span className="o">Any title card.</span></h1>
+          <p className="sub">Pick one. Buy the template, or let me edit it by hand with your name &amp; photo.</p>
+          <div className="picker" role="radiogroup" aria-label="Title card">
+            {TITLE_CARDS.map(c => (
+              <button key={c.key} role="radio" aria-checked={c.key === card.key} className={c.key === card.key ? "on" : ""}
+                onClick={() => setParams({ card: c.key }, { replace: true })}>
+                <img src={c.image} alt="" width={720} height={496} /><b>{c.name}</b>
+              </button>
+            ))}
           </div>
-          <h1>Your name. <span className="o">This title card.</span></h1>
-          <p className="sub">Edit it yourself for ₹{PROJECT_FILE.price} — or I'll edit it with your name &amp; photo for ₹{EDIT.price}.</p>
+          <div className={isScene ? "media" : "media still"}>
+            <span className="badge-new">TITLE CARD</span>
+            {isScene
+              ? <video ref={vidRef} src={offer.demoVideo} poster={offer.poster} autoPlay muted={muted} loop playsInline preload="metadata" />
+              : <img src={card.image} alt={`${card.name} title card`} />}
+            {isScene ? <button className="sound" onClick={() => { const v = vidRef.current; if (!v) return; v.muted = !v.muted; if (!v.muted) { v.currentTime = 0; v.play(); } setMuted(v.muted); }}>
+              {muted ? "🔇 Tap for sound" : "🔊 Sound on"}
+            </button> : <Link className="sound" to={`/products/${card.productId}`}>▶ Watch the video</Link>}
+          </div>
           {SHOW_SOCIAL_PROOF && SOCIAL_PROOF_COUNT > 0 && <p className="proof">🔥 {SOCIAL_PROOF_COUNT} people already got theirs</p>}
           <div className="hero-ctas" ref={heroCtaRef}>
-            <a className="btn wa big" href="#plans">Project file · <s className="was-i">₹{PROJECT_FILE.oldPrice}</s> ₹{PROJECT_FILE.price}</a>
-            <button className="btn ghost big" onClick={openEdit}>I edit it for you · ₹{editPrice}</button>
+            {editBtn}
+            {fileBtn("btn ghost big")}
           </div>
+          {OFFER_BUNDLE.enabled && OFFER_BUNDLE.productIds.includes(card.productId) && !owns(OFFER_BUNDLE.id) &&
+            <Link className="allfour" to="/">2027 offer: all {OFFER_BUNDLE.productIds.length} templates for <b>₹{OFFER_BUNDLE.price}</b> →</Link>}
         </div>
 
         {EXAMPLES.length > 0 && (
@@ -186,28 +210,32 @@ const TitleCard: React.FC = () => {
           <div className="tiers">
             <div className="tier hot">
               <span className="pill">{PROJECT_FILE.badge}</span>
-              <div className="tier-h"><b>{PROJECT_FILE.name}</b><strong><s className="was-i">₹{PROJECT_FILE.oldPrice}</s>₹{PROJECT_FILE.price}</strong></div>
-              <p className="tier-sub">{PROJECT_FILE.subtext}</p>
-              <ul>{PROJECT_FILE.features.map(f => <li key={f}><Check />{f}</li>)}</ul>
-              {fileBtn()}
+              <div className="tier-h"><b>{PROJECT_FILE.name}</b><strong>₹{filePrice}</strong></div>
+              <p className="tier-sub">You edit it yourself.</p>
+              <ul>{["After Effects project file", "You add your own name & photo", `Needs ${card.needs}`, "Instant download"].map(f => <li key={f}><Check />{f}</li>)}</ul>
+              {fileBtn("btn ghost big")}
               <div className="tier-foot">🔒 Razorpay secure · ⚡ Instant download</div>
             </div>
             <div className="tier dim">
-              <div className="tier-h"><b>{EDIT.name}</b><strong>₹{editPrice}</strong></div>
+              <div className="tier-h"><b>{EDIT.name}</b><strong>{editPrice ? `₹${editPrice}` : "On WhatsApp"}</strong></div>
               <p className="tier-sub">Don't have After Effects? I'll do it for you.</p>
-              <ul>{EDIT.features.map(f => <li key={f}><Check />{f}</li>)}</ul>
-              <button className="btn ghost big" onClick={openEdit}>Book the edit · ₹{editPrice}</button>
-              <div className="tier-foot">Pay securely → send your photos on WhatsApp</div>
+              <ul>{(card.editPrice ? EDIT.features : ["Your name + your photo", "Edited by hand", "Finished video on WhatsApp"]).map(f => <li key={f}><Check />{f}</li>)}</ul>
+              {editBtn}
+              <div className="tier-foot">{editPrice ? "Pay securely → send your photos on WhatsApp" : "Tell me your name, I send you the price"}</div>
             </div>
           </div>
 
           <div className="how">
-            <b>How the ₹{editPrice} edit works</b>
-            <ol>
+            <b>How the edit works</b>
+            {editPrice ? <ol>
               <li>Type the name for your card and pay ₹{editPrice}</li>
               <li>WhatsApp opens — send 1–3 clear photos</li>
               <li>Get your 1080p MP4 on WhatsApp in {EDIT.delivery}</li>
-            </ol>
+            </ol> : <ol>
+              <li>Message me the name for your {card.name} card</li>
+              <li>I tell you the price and the day you get it</li>
+              <li>Send 1–3 clear photos, get the finished video on WhatsApp</li>
+            </ol>}
           </div>
         </section>
 
@@ -227,14 +255,14 @@ const TitleCard: React.FC = () => {
         <section className="faq">
           <div className="eyebrow">Questions</div>
           <h2>Before you order</h2>
-          <details><summary>What quality will I get?</summary><p>Full HD 1080p MP4, ready to post on Instagram, WhatsApp status or YouTube.</p></details>
-          <details><summary>What's the difference between ₹{PROJECT_FILE.price} and ₹{EDIT.price}?</summary><p>₹{PROJECT_FILE.price} is only the After Effects project file — you add your name and photo yourself. ₹{EDIT.price} means I do the full edit with your name and photo and send you the MP4.</p></details>
-          <details><summary>How many revisions?</summary><p>The ₹{EDIT.price} edit includes {EDIT.revisions} free revision (text, photo or pose).</p></details>
-          <details><summary>Do I need After Effects?</summary><p>Only for the ₹{PROJECT_FILE.price} project file (After Effects 2022 or newer, no paid plugins). For the ₹{EDIT.price} edit, I do everything.</p></details>
-          <details><summary>How fast will I get it?</summary><p>The ₹{EDIT.price} edit: {EDIT.delivery}. The project file downloads instantly.</p></details>
-          <details><summary>Which sizes do I get?</summary><p>Horizontal 16:9, 1080p — the same format as the video above.</p></details>
-          <details><summary>How do I pay?</summary><p>Both are paid securely on this page with Razorpay (UPI, cards, net banking). After paying for the edit, WhatsApp opens so you can send your photos.</p></details>
-          <details><summary>I bought the file. Can I upgrade to the edit?</summary><p>Yes. Log in with the same account and the edit costs only the difference (₹{EDIT.price - PROJECT_FILE.price}).</p></details>
+          {card.editPrice && <details><summary>What quality will I get?</summary><p>Full HD 1080p MP4, ready to post on Instagram, WhatsApp status or YouTube.</p></details>}
+          <details><summary>What's the difference between the template and the edit?</summary><p>The template is the After Effects project file: you add your name and photo yourself. With the edit, I do all of it by hand and send you the finished video.</p></details>
+          {card.editPrice && <details><summary>How many revisions?</summary><p>The ₹{card.editPrice} edit includes {EDIT.revisions} free revision (text, photo or pose).</p></details>}
+          <details><summary>Do I need After Effects?</summary><p>Only for the template. The {card.name} card needs {card.needs}. For the edit, I do everything.</p></details>
+          <details><summary>How fast will I get it?</summary><p>The template downloads instantly. {card.editPrice ? `The edit takes ${EDIT.delivery}.` : "I tell you the day for the edit on WhatsApp."}</p></details>
+          {card.editPrice && <details><summary>Which sizes do I get?</summary><p>Horizontal 16:9, 1080p — the same format as the video above.</p></details>}
+          <details><summary>How do I pay?</summary><p>The template is paid on this page with Razorpay (UPI, cards, net banking). {card.editPrice ? "So is the edit; then WhatsApp opens so you can send your photos." : "For this edit, message me on WhatsApp first."}</p></details>
+          {!!card.editPrice && filePrice > 0 && <details><summary>I bought the file. Can I upgrade to the edit?</summary><p>Yes. Log in with the same account and the edit costs only the difference (₹{card.editPrice - filePrice}). Templates from the {OFFER_BUNDLE.productIds.length}-card offer don't get this.</p></details>}
         </section>
 
         <div className="help">
@@ -246,12 +274,12 @@ const TitleCard: React.FC = () => {
 
       {/* sticky CTA (phone) */}
       <div className={`sticky ${sticky ? "on" : ""}`}>
-        <div className="info"><b>Project file · <s className="was-i">₹{PROJECT_FILE.oldPrice}</s> ₹{PROJECT_FILE.price}</b><small>Price drop · instant download</small></div>
+        <div className="info"><b>{card.name} template · ₹{filePrice}</b><small>Instant download</small></div>
         {owned ? <Link className="btn ghost" to="/my-library">My Library</Link>
-          : <button className="btn wa" onClick={buyFile} disabled={!!paying}>Buy · ₹{PROJECT_FILE.price}</button>}
+          : <button className="btn wa" onClick={buyFile} disabled={!!paying}>Buy · ₹{filePrice}</button>}
       </div>
 
-      {/* ₹599 edit sheet: name → pay → WhatsApp */}
+      {/* Paid edit sheet: name → pay → WhatsApp */}
       <div className={`sheet-bg ${sheet ? "on" : ""}`} onClick={() => !busy && setSheet(false)} />
       <div className={`sheet ${sheet ? "on" : ""}`} role="dialog" aria-label="Book the edit">
         <div className="sh-head">

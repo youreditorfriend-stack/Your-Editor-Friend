@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { doc, getDoc } from "firebase/firestore";
 import { db } from "../firebase";
-import { PROJECT_FILE } from "../config/titlecardPricing";
+import { OFFER_BUNDLE, PROJECT_FILE } from "../config/titlecardPricing";
 
 const TITLECARD_FILE_PRICE = PROJECT_FILE.price;
 
@@ -196,9 +196,8 @@ export const bundleValue = (items: Product[]) => items.reduce((s, p) => s + (p.p
 export const DEFAULT_PAGES: PageConfig[] = [
   { id: "products", label: "Products", path: "/products", enabled: true },
   { id: "courses", label: "Courses", path: "/courses", enabled: true },
-  { id: "services", label: "Services", path: "/services", enabled: true },
-  { id: "portfolio", label: "Portfolio", path: "/portfolio", enabled: true },
-  { id: "about", label: "About", path: "/about", enabled: true },
+  { id: "services", label: "Services", path: "/services", enabled: false },
+  { id: "portfolio", label: "Hire an Editor", path: "/hire", enabled: true },
   { id: "contact", label: "Contact", path: "/contact", enabled: true },
   { id: "youtube", label: "YouTube banner (home)", path: "", enabled: true },
 ];
@@ -342,7 +341,7 @@ export function useStore() {
               : SEED_STORE.productCategories,
             pages: mergePages(d.pages),
             coupons: Array.isArray(d.coupons) ? d.coupons : [],
-            bundles: Array.isArray(d.bundles) ? d.bundles : [],
+            bundles: [...(OFFER_BUNDLE.enabled ? [OFFER_BUNDLE] : []), ...(Array.isArray(d.bundles) ? d.bundles : [])],
             layout: d.layout || {},
             checkoutHelp: d.checkoutHelp?.message
               ? { ...DEFAULT_CHECKOUT_HELP, ...d.checkoutHelp }
@@ -520,5 +519,5 @@ export function applyCoupon(
 // Defaults to true while the store is still loading, so nothing flickers.
 export function usePageEnabled() {
   const { store } = useStore();
-  return (id: string) => store?.pages?.find(p => p.id === id)?.enabled !== false;
+  return (id: string) => (store?.pages || DEFAULT_PAGES).find(p => p.id === id)?.enabled !== false;
 }

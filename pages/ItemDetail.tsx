@@ -17,6 +17,7 @@ import { PromptKitViewer } from "../components/PromptKitViewer";
 import { AssetGenerator, FreeTutorialTop } from "../components/AssetGenerator";
 import { LoginNudge } from "../components/LoginNudge";
 import { useResumeIntent } from "../src/lib/purchase";
+import { TitleCardUpsell } from "../components/TitleCardUpsell";
 
 type Kind = "product" | "course";
 
@@ -173,6 +174,8 @@ export const ItemDetail: React.FC<{ kind: Kind }> = ({ kind }) => {
                 <p className="text-zinc-400 mt-3 font-light md:text-lg">{item.tagline}</p>
               )}
             </div>
+
+            {kind === "product" && <TitleCardUpsell productId={item.id} />}
 
             {/* Gallery strip */}
             {item.gallery && item.gallery.length > 0 && (

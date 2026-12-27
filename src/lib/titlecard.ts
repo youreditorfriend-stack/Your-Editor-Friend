@@ -114,8 +114,8 @@ async function token() {
 
 /** Shorter side of an image in pixels (used to block tiny photos). */
 /** ₹599 edit: only the name is taken on the site; photos come on WhatsApp after paying. */
-export async function createSimpleEditOrder(big: string, top: string, name: string) {
-  return call({ action: "create-order", simple: true, idToken: await token(), big, top, name });
+export async function createSimpleEditOrder(card: string, big: string, top: string, name: string) {
+  return call({ action: "create-order", simple: true, card, idToken: await token(), big, top, name });
 }
 
 // ── Admin ──

@@ -23,6 +23,8 @@ import { PromptKitEditor } from "./PromptKitEditor";
 import { AdminPayments, useProblemCount } from "./AdminPayments";
 import { AdminSupport } from "./AdminSupport";
 import { AdminLeads } from "./AdminLeads";
+import { AdminVisitors } from "./AdminVisitors";
+import { ownerBrowser } from "../lib/behaviour";
 import { AdminReviews } from "./AdminReviews";
 import { InstallAppButton } from "./InstallApp";
 import { ItemEditor } from "./ItemEditor";
@@ -80,7 +82,7 @@ import {
 } from "lucide-react";
 
 // Types
-type TabType = "leads" | "titlecard" | "overview" | "products" | "bundles" | "payments" | "support" | "reviews" | "email" | "storage" | "courses" | "projects" | "pages" | "comments" | "users" | "coupons" | "quote" | "settings";
+type TabType = "visitors" | "leads" | "titlecard" | "overview" | "products" | "bundles" | "payments" | "support" | "reviews" | "email" | "storage" | "courses" | "projects" | "pages" | "comments" | "users" | "coupons" | "quote" | "settings";
 
 interface ActiveWorkspace {
   id: string;
@@ -125,6 +127,7 @@ const NAV_GROUPS = [
   {
     title: "People",
     items: [
+      { id: "visitors", label: "Visitors", icon: <TrendingUp size={17} /> },
       { id: "leads", label: "WhatsApp clients", icon: <MessageSquare size={17} /> },
       { id: "users", label: "Customers", icon: <Users size={17} /> },
       { id: "support", label: "Support helper", icon: <LifeBuoy size={17} /> },
@@ -161,6 +164,7 @@ const LEADER_COLS = [
 export default function Admin({ onLogout }: { onLogout?: () => void }) {
   const toast = useToast();
   const confirmDialog = useConfirm();
+  useEffect(ownerBrowser, []);
 
   // Navigation & Shell States
   const [activeTab, setActiveTab] = useState<TabType>("titlecard");
@@ -1132,6 +1136,7 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
               {activeTab === "payments" && (
                 <AdminPayments onOpenSupport={(em) => { setSupportEmail(em); setActiveTab("support"); }} />
               )}
+              {activeTab === "visitors" && <AdminVisitors />}
               {activeTab === "leads" && <AdminLeads />}
               {activeTab === "support" && <AdminSupport initialEmail={supportEmail} />}
               {activeTab === "reviews" && <AdminReviews />}

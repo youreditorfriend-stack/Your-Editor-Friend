@@ -3,6 +3,8 @@ import { usePricing } from '../src/lib/pricing';
 import { motion } from 'framer-motion';
 import { Check, Star } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { Clip } from './Clip';
+import { clipOf } from '../src/config/productClips';
 import type { Product } from '../src/lib/store';
 import { usePurchase } from '../src/lib/purchase';
 
@@ -36,13 +38,13 @@ export const ProductCard: React.FC<{ product: Product; index?: number }> = ({ pr
         className="group block rounded-xl md:rounded-2xl border border-white/[0.07] bg-[#131313] overflow-hidden hover:border-white/20 hover:-translate-y-1 transition-all duration-300"
       >
         <div className="relative overflow-hidden bg-[#1b1b1b]">
-          <img
+          {clipOf(p.id) ? <Clip name={clipOf(p.id)} label={p.name} className="block w-full aspect-video object-contain bg-black" /> : <img
             src={p.image}
             alt={p.name}
             loading="lazy"
             decoding="async"
             className="block w-full h-auto group-hover:scale-[1.03] transition-transform duration-500"
-          />
+          />}
           {badge && (
             <span className="absolute top-2 left-2 md:top-2.5 md:left-2.5 bg-[#FF7A1A] text-black text-[9px] md:text-[10px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-md">
               {badge}

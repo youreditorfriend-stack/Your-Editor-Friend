@@ -8,7 +8,9 @@ import { WHATSAPP_LINK, WHATSAPP_DISPLAY, EMAIL, INSTAGRAM_URL, YOUTUBE } from '
 import { useAuth } from '../src/lib/auth';
 import { usePageEnabled } from '../src/lib/store';
 import { useTitleCardOffer } from '../src/lib/titlecard';
-import { PROJECT_FILE } from '../src/config/titlecardPricing';
+import { usePricing } from '../src/lib/pricing';
+import { OfferTimeLeft, useOfferOn } from './OfferTimer';
+import { OFFER_BUNDLE, PROJECT_FILE } from '../src/config/titlecardPricing';
 
 const TITLECARD_FROM_PRICE = PROJECT_FILE.price;
 
@@ -16,16 +18,19 @@ const allNavLinks = [
   { id: 'home', name: 'Home', to: '/' },
   { id: 'products', name: 'Products', to: '/products' },
   { id: 'courses', name: 'Courses', to: '/courses' },
-  { id: 'services', name: 'Services', to: '/services' },
-  { id: 'portfolio', name: 'Portfolio', to: '/portfolio' },
-  { id: 'about', name: 'About', to: '/about' },
   { id: 'contact', name: 'Contact', to: '/contact' },
+];
+// /hire works like a website of its own: it opens in a new tab with its own name, colours and menu.
+const hireNavLinks = [
+  { id: 'portfolio', name: 'Work', to: '/hire' },
+  { id: 'portfolio', name: 'Prices', to: '/prices' },
+  { id: 'services', name: 'Services', to: '/services' },
 ];
 
 export const Layout: React.FC = () => {
+  const offerOn = useOfferOn();
   const isEnabled = usePageEnabled();
   // Home is always on — it's the landing page
-  const navLinks = allNavLinks.filter(l => l.id === 'home' || isEnabled(l.id));
   const [scrolled, setScrolled] = useState(false);
   const [showProjectModal, setShowProjectModal] = useState(false);
   const [showAiChat, setShowAiChat] = useState(false);
@@ -36,6 +41,10 @@ export const Layout: React.FC = () => {
   const [detailMode, setDetailMode] = useState(false);
   const [authError, setAuthError] = useState('');
   const location = useLocation();
+  const hiring = /^\/(hire|prices|services)/.test(location.pathname);
+  const navLinks = (hiring ? hireNavLinks : allNavLinks).filter(l => l.id === 'home' || isEnabled(l.id));
+  // On a phone the chat buttons would lie over the offer price: they come once the visitor scrolls.
+  const chatClass = location.pathname === '/contact' ? 'hidden' : offerOn && location.pathname === '/' && !scrolled ? 'max-sm:hidden' : '';
   const { user, signIn, signOut } = useAuth();
   const userMenuRef = useRef<HTMLDivElement>(null);
 
@@ -67,6 +76,10 @@ export const Layout: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (hiring) document.title = 'Hire a Video Editor | Janish Prabu';
+  }, [hiring]);
+
+  useEffect(() => {
     window.scrollTo(0, 0);
     setShowUserMenu(false);
   }, [location.pathname]);
@@ -84,7 +97,8 @@ export const Layout: React.FC = () => {
 
   // Title card launch offer: thin sale bar on top of every store page (admin → Edit orders → Settings)
   const { offer: tc, loaded: tcLoaded } = useTitleCardOffer();
-  const saleBar = tcLoaded && tc.bar?.on && tc.open !== false;
+  const { price: localPrice } = usePricing();
+  const saleBar = !hiring && tcLoaded && tc.bar?.on && tc.open !== false;
   // No more slots/batches: {price} = the cheapest title card price, {left} is dropped.
   const barRaw = (tc.bar?.text || 'Title card offer')
     .replace(/\s*[·|-]?\s*only \{left\}[^·|]*/i, '').replace('{left}', '').trim();
@@ -124,7 +138,7 @@ export const Layout: React.FC = () => {
           animate={{ scale: 1, opacity: 1 }}
           whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.9 }}
-          className="fixed bottom-8 right-8 z-[60] bg-[#25D366] text-white p-4 rounded-full shadow-2xl shadow-green-500/20 flex items-center justify-center group"
+          className={`fixed bottom-4 right-4 sm:bottom-8 sm:right-8 z-[60] bg-[#25D366] text-white p-3 sm:p-4 rounded-full shadow-2xl shadow-green-500/20 flex items-center justify-center group ${chatClass}`}
         >
           <MessageCircle size={28} fill="currentColor" className="text-white" />
           <span className="max-w-0 overflow-hidden group-hover:max-w-xs group-hover:ml-2 transition-all duration-500 whitespace-nowrap font-medium text-sm">
@@ -143,15 +157,29 @@ export const Layout: React.FC = () => {
           initial={{ scale: 0, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           whileTap={{ scale: 0.9 }}
-          className="sm:hidden fixed bottom-24 right-8 z-[60] bg-gradient-to-br from-[#FF7A1A] to-purple-600 text-white p-4 rounded-full shadow-2xl shadow-[#FF7A1A]/30 flex items-center justify-center"
+          className={`sm:hidden fixed bottom-20 right-4 z-[60] bg-gradient-to-br from-[#FF7A1A] to-purple-600 text-white p-3 rounded-full shadow-2xl shadow-[#FF7A1A]/30 flex items-center justify-center ${chatClass}`}
         >
           <Sparkles size={26} className="text-white" />
         </motion.button>
       )}
 
       {/* Navigation — all section names always visible (no hamburger) */}
-      <nav className={`fixed top-0 w-full z-50 transition-all duration-300 border-b ${scrolled ? 'bg-[#0A0A0A]/85 backdrop-blur-xl border-white/10' : 'bg-[#0A0A0A]/60 backdrop-blur-md border-white/5'}`}>
-        {saleBar && (
+      {hiring ? (
+        <nav className="fixed top-0 w-full z-50 bg-[#EDEDED] text-[#0a0a0a]">
+          <div className="max-w-7xl mx-auto px-4 md:px-6 h-16 md:h-[72px] flex items-center gap-1 md:gap-3">
+            <Link to="/hire" className="mr-auto leading-[1.1]"><b className="block whitespace-nowrap text-[15px] max-[350px]:text-[13px] md:text-lg font-extrabold tracking-tight">Janish Prabu</b><span className="block text-[12px] md:text-[13px] text-[#4a4a4f]">Video editor</span></Link>
+            {navLinks.map(l => <NavLink key={l.name} to={l.to} className={({ isActive }) => `h-11 px-2.5 md:px-4 grid place-items-center text-[14px] md:text-[15px] max-[350px]:px-2 ${isActive ? 'font-bold underline underline-offset-[6px] decoration-2 decoration-[#FF7A1A]' : 'font-medium text-[#4a4a4f] hover:text-black'}`}>{l.name}</NavLink>)}
+            <a href={WHATSAPP_LINK} target="_blank" rel="noopener noreferrer" className="ml-1 h-11 px-3.5 md:px-5 rounded-xl bg-[#0a0a0a] text-white text-[14px] font-bold flex items-center gap-2"><MessageCircle size={16} /> Chat</a>
+          </div>
+        </nav>
+      ) : <nav className={`fixed top-0 w-full z-50 transition-all duration-300 border-b ${scrolled ? 'bg-[#0A0A0A]/85 backdrop-blur-xl border-white/10' : 'bg-[#0A0A0A]/60 backdrop-blur-md border-white/5'}`}>
+        {saleBar && offerOn ? (
+          <Link to="/" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="flex items-center justify-center gap-2 bg-[#FF7A1A] text-black px-3 h-[34px] text-[12.5px] max-[350px]:text-[11px] font-bold">
+            <span className="w-[7px] h-[7px] rounded-full bg-black shrink-0 animate-pulse" />
+            <span className="truncate">{OFFER_BUNDLE.productIds.length} title cards {localPrice(OFFER_BUNDLE.price)} · <span className="max-sm:hidden">ends in </span><OfferTimeLeft /><span className="sm:hidden"> left</span></span>
+            <span className="shrink-0 bg-black text-[#FF7A1A] rounded-full px-2.5 py-0.5 text-[11.5px]">See offer</span>
+          </Link>
+        ) : saleBar && (
           <Link to="/titlecard" className="flex items-center justify-center gap-2 bg-[#FF7A1A] text-black px-4 h-[34px] text-[12.5px] font-bold">
             <span className="w-[7px] h-[7px] rounded-full bg-black shrink-0 animate-pulse" />
             <span className="truncate">{saleText}</span>
@@ -238,12 +266,15 @@ export const Layout: React.FC = () => {
                 {link.name}
               </NavLink>
             ))}
+            {isEnabled('portfolio') && (
+              <a href="/hire" target="_blank" className="order-first md:order-none md:ml-auto shrink-0 whitespace-nowrap px-3 md:px-4 py-1.5 rounded-full text-xs md:text-sm font-semibold bg-white text-black hover:bg-zinc-200">Hire an Editor</a>
+            )}
           </div>
         </div>
-      </nav>
+      </nav>}
 
       {/* Page content */}
-      <main className={saleBar ? "pt-[126px] md:pt-[146px]" : "pt-[92px] md:pt-28"}>
+      <main className={saleBar ? "pt-[126px] md:pt-[146px]" : hiring ? "pt-16 md:pt-[72px]" : "pt-[92px] md:pt-28"}>
         <Outlet context={{
           openProjectModal: () => setShowProjectModal(true),
           setDetailMode,
@@ -255,8 +286,8 @@ export const Layout: React.FC = () => {
         <div className="max-w-6xl mx-auto">
           <div className="flex flex-col md:flex-row justify-between items-center gap-8 mb-12">
             <div className="text-center md:text-left">
-              <div className="font-semibold text-lg tracking-tight mb-2">YOUR EDITOR FRIEND</div>
-              <div className="text-zinc-500 text-sm font-light">Janish Prabu · Premium Editing</div>
+              <div className="font-semibold text-lg tracking-tight mb-2">{hiring ? 'Janish Prabu' : 'YOUR EDITOR FRIEND'}</div>
+              <div className="text-zinc-500 text-sm font-light">{hiring ? 'Video editor' : 'Janish Prabu · Premium Editing'}</div>
             </div>
             <div className="flex flex-wrap justify-center gap-x-8 gap-y-3">
               {navLinks.map((link) => (
@@ -264,6 +295,7 @@ export const Layout: React.FC = () => {
                   {link.name}
                 </Link>
               ))}
+              {!hiring && <a href="/hire" target="_blank" className="text-sm text-zinc-400 hover:text-white transition-colors">Hire an Editor</a>}
             </div>
           </div>
 
@@ -283,6 +315,7 @@ export const Layout: React.FC = () => {
             </div>
             <div className="text-zinc-600 text-[11px] uppercase tracking-[0.2em] font-medium">&copy; {new Date().getFullYear()} Your Editor Friend</div>
           </div>
+          <p className="mt-6 text-center text-[12px] text-zinc-500">This site records which pages and buttons are used, to make it better. It does not record what you type.</p>
         </div>
       </footer>
 

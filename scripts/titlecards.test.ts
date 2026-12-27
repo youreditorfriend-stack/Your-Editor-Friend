@@ -1,0 +1,93 @@
+// Runs the real order code with a fake Razorpay and Firestore, so the price shown is the price charged.
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { mock } from 'node:test';
+import { OFFER_BUNDLE, PROJECT_FILE, TITLE_CARDS } from '../src/config/titlecardPricing';
+
+const ids = Object.fromEntries(TITLE_CARDS.map(c => [c.key, c.productId]));
+const docs: Record<string, any> = {
+  // The Scene price saved in the admin panel is still the old one: the code must win.
+  'store/data': { products: [[ids.scene, 149], [ids.leo, 299], [ids.karuppu, 149], [ids.madharasi, 299], [ids.rj, 149]].map(([id, price]) => ({ id, price, name: String(id) })) },
+  'store/titlecard': { fileProductId: ids.scene, booked: 5 },
+  'users/new': {}, 'users/owner': { purchases: [ids.scene] },
+};
+const orders: Record<string, any> = {};
+const ref = (p: string) => ({ p, get: async () => ({ exists: !!docs[p], data: () => docs[p] }), set: async (v: any) => { docs[p] = { ...docs[p], ...v }; } });
+const db = {
+  doc: ref,
+  runTransaction: (f: any) => f({ get: (r: any) => r.get(), set: (r: any, v: any) => { docs[r.p] = { ...docs[r.p], ...v }; } }),
+};
+class Razorpay {
+  orders = {
+    create: async (o: any) => (orders[`order_${Object.keys(orders).length}`] = { ...o, id: `order_${Object.keys(orders).length}` }),
+    fetch: async (id: string) => orders[id],
+  };
+}
+mock.module('razorpay', { defaultExport: Razorpay });
+mock.module('firebase-admin/app', { namedExports: { cert: () => ({}), getApps: () => [1], initializeApp: () => ({}) } });
+mock.module('firebase-admin/firestore', { namedExports: { getFirestore: () => db, FieldValue: { arrayUnion: (...v: any[]) => v } } });
+process.env.RAZORPAY_KEY_ID = 'test'; process.env.RAZORPAY_KEY_SECRET = 'test'; delete process.env.RESEND_API_KEY;
+let uid = 'new';
+globalThis.fetch = (async () => ({ ok: true, json: async () => ({ users: [{ localId: uid, email: 'a@b.test' }] }) })) as any;
+
+const call = async (handler: any, body: any) => {
+  const out: any = {};
+  const res = { status: (s: number) => { out.status = s; return res; }, setHeader: () => res, send: (b: string) => { Object.assign(out, JSON.parse(b)); } };
+  await handler({ method: 'POST', headers: { 'x-vercel-ip-country': 'IN' }, body }, res);
+  return out;
+};
+const pay = (orderId: string) => ({ orderId, paymentId: 'pay_1', signature: crypto.createHmac('sha256', 'test').update(`${orderId}|pay_1`).digest('hex') });
+
+const createOrder = (await import('../api/create-order')).default;
+const titlecard = (await import('../api/titlecard')).default;
+const verify = (await import('../api/verify-payment')).default;
+
+// Templates and the offer
+assert.equal((await call(createOrder, { itemId: ids.scene, uid })).amount, PROJECT_FILE.price * 100);
+assert.equal((await call(createOrder, { itemId: ids.leo, uid })).amount, 29900);
+const offer = await call(createOrder, { itemId: OFFER_BUNDLE.id, uid });
+assert.equal(offer.amount, OFFER_BUNDLE.price * 100);
+assert.equal((await call(verify, pay(offer.orderId))).status, 200);
+assert.deepEqual([...docs['users/new'].purchases].sort(), [OFFER_BUNDLE.id, ...OFFER_BUNDLE.productIds].sort());
+docs['users/new'] = {};
+
+// The offer ends by itself: not sold after the end, but an order made in time still unlocks
+const late = await call(createOrder, { itemId: OFFER_BUNDLE.id, uid });
+const realNow = Date.now;
+Date.now = () => new Date(OFFER_BUNDLE.endsAt).getTime() - 1000;
+assert.equal(OFFER_BUNDLE.enabled, true);
+Date.now = () => new Date(OFFER_BUNDLE.endsAt).getTime() + 10 * 60_000;
+assert.equal(OFFER_BUNDLE.enabled, false);
+assert.equal((await call(createOrder, { itemId: OFFER_BUNDLE.id, uid })).status, 404);
+assert.equal((await call(createOrder, { itemId: ids.leo, uid })).amount, 29900);
+assert.equal((await call(verify, pay(late.orderId))).status, 200);
+assert.ok(docs['users/new'].purchases.includes(OFFER_BUNDLE.id));
+Date.now = realNow;
+docs['users/new'] = {};
+
+// Edits: every card priced on the page is charged that price; the others cannot be paid for here
+const edit = (card: string) => call(titlecard, { action: 'create-order', simple: true, card, idToken: 'x', big: 'JANISH' });
+for (const c of TITLE_CARDS) {
+  uid = 'new';
+  const o = await edit(c.key);
+  if (!c.editPrice) { assert.equal(o.status, 400, c.key); continue; }
+  assert.equal(o.amount, c.editPrice * 100, c.key);
+  docs['users/new'] = {};
+  const paid = await call(verify, pay(o.orderId));
+  assert.equal(paid.status, 200);
+  assert.deepEqual(docs['users/new'].purchases, [c.productId]);
+  assert.equal(docs[`editOrders/${paid.titlecard.id}`].cardName, c.name);
+}
+uid = 'owner';
+assert.equal((await edit('scene')).amount, (599 - PROJECT_FILE.price) * 100);
+// Every template owner pays the difference; the 4-card offer gives none
+for (const c of TITLE_CARDS) {
+  docs['users/owner'] = { purchases: [c.productId] };
+  const file = c.key === 'scene' ? PROJECT_FILE.price : docs['store/data'].products.find((p: any) => p.id === c.productId).price;
+  assert.equal((await edit(c.key)).amount, (c.editPrice! - file) * 100, c.key);
+  docs['users/owner'] = { purchases: [OFFER_BUNDLE.id, ...OFFER_BUNDLE.productIds] };
+  assert.equal((await edit(c.key)).amount, c.editPrice! * 100, c.key);
+}
+assert.equal((await edit('constructor')).status, 400);
+console.log('title card tests passed');
+process.exit(0);

@@ -8,7 +8,8 @@ import { usePurchase } from '../src/lib/purchase';
 // For visitors arriving from a shared link who aren't logged in: after a few
 // seconds, a small card explains that one Google login is all it takes, and
 // the button logs them in and goes straight to payment / the free download.
-export const LoginNudge: React.FC<{ item: Product | Course }> = ({ item }) => {
+// `leaving` (home page): it waits until the mouse goes for the tab bar, or 45 seconds. Once per visit, easy to close.
+export const LoginNudge: React.FC<{ item: Product | Course; leaving?: boolean }> = ({ item, leaving }) => {
   const { user, loading } = useAuth();
   const { buy, claimFree, paying } = usePurchase();
   const { price: localPrice } = usePricing();
@@ -20,9 +21,12 @@ export const LoginNudge: React.FC<{ item: Product | Course }> = ({ item }) => {
     let dismissed = false;
     try { dismissed = sessionStorage.getItem(key) === '1'; } catch { /* ignore */ }
     if (dismissed) return;
-    const t = setTimeout(() => setShow(true), 5000);
-    return () => clearTimeout(t);
-  }, [user, loading, key]);
+    const open = () => setShow(true);
+    const out = (e: MouseEvent) => { if (e.clientY <= 0) open(); };
+    const t = setTimeout(open, leaving ? 45000 : 5000);
+    if (leaving) document.documentElement.addEventListener('mouseleave', out);
+    return () => { clearTimeout(t); document.documentElement.removeEventListener('mouseleave', out); };
+  }, [user, loading, key, leaving]);
 
   if (!show || user) return null;
   const close = () => { setShow(false); try { sessionStorage.setItem(key, '1'); } catch { /* ignore */ } };
@@ -39,7 +43,7 @@ export const LoginNudge: React.FC<{ item: Product | Course }> = ({ item }) => {
           {image && <img src={image} alt="" className="w-14 h-14 rounded-xl object-cover shrink-0" />}
           <div className="min-w-0">
             <div className="text-[11px] font-bold tracking-wider text-[#FF7A1A]">NEW HERE?</div>
-            <div className="text-sm font-bold leading-snug">Log in with Google once — get this in seconds.</div>
+            <div className="text-sm font-bold leading-snug">{leaving ? `Take one free: ${title.split('|')[0].trim()}` : 'Log in with Google once — get this in seconds.'}</div>
           </div>
         </div>
         <div className="flex items-center gap-2 mt-3 text-[11px] text-zinc-400">

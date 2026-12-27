@@ -47,6 +47,9 @@ const d = parsePortfolio(raw);
 const IN = marketFor('IN');
 assert.deepEqual(d.works.map(w => w.id), ['fffffffffff', 'wk4ezLigQ0Y', 'bbbbbbbbbbb', 'ddddddddddd']); // the one with an adding time first
 assert.ok(d.categories.includes('Real estate') && d.categories.includes('New kind'));
+// Owner's rule, 2026-12-27: Ueir Organic is never in "AI ads"; among the newest works only Blossam Deccors is.
+for (const r of RECENT) if (r.id.startsWith('ueir-')) assert.equal(r.category, 'AI + 3D ads', r.id);
+assert.deepEqual(RECENT.filter(r => r.category === 'AI ads').map(r => r.id), ['blossam']);
 assert.equal(new Set(RECENT.map(r => r.id)).size, RECENT.length);
 for (const r of RECENT) {
   assert.match(r.id, /^[\w-]{6,20}$/); // api/item-page.ts accepts only this

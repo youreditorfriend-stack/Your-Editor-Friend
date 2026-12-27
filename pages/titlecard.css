@@ -93,6 +93,20 @@ header.tcp-top{display:flex;align-items:center;justify-content:space-between;pad
 .tcp .rv b{font-size:12.5px}.tcp .rv .s{color:var(--o);font-size:11px;letter-spacing:1px}
 .tcp .rv p{color:#cfcfcf;font-size:12.5px;margin-top:6px}
 
+/* card picker */
+.tcp .picker{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:12px 0}
+.tcp .picker button{display:flex;flex-direction:column;border-radius:10px;overflow:hidden;border:2px solid var(--line);background:var(--card);text-align:center}
+.tcp .picker button.on{border-color:var(--o)}
+.tcp .picker button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.tcp .picker img{display:block;width:100%;height:auto}
+.tcp .picker b{flex:1;display:grid;place-items:center;font-size:11px;line-height:1.15;padding:6px 2px;color:#d6d6d6}
+.tcp .picker .on b{color:var(--o)}
+.tcp .media.still{aspect-ratio:1.75/1}
+.tcp .media img{width:100%;height:100%;object-fit:cover;object-position:50% 90%;display:block}
+.tcp .allfour{display:block;margin-top:12px;font-size:14px;color:#d6d6d6}
+.tcp .allfour b{color:var(--o)}
+@media (min-width:900px){.tcp .picker{gap:10px}.tcp .picker b{font-size:14px;padding:8px 4px}}
+
 /* sticky CTA */
 .tcp .sticky{position:fixed;left:0;right:0;bottom:0;z-index:45;padding:10px 16px calc(10px + env(safe-area-inset-bottom));background:rgba(10,10,10,.92);backdrop-filter:blur(10px);border-top:1px solid var(--line);display:flex;gap:10px;align-items:center;transform:translateY(110%);transition:transform .3s}
 .tcp .sticky.on{transform:none}

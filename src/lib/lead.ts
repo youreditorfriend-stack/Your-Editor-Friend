@@ -3,6 +3,7 @@
 // (WhatsApp clients) the owner sees the real country even if the visitor edits the message.
 import { WHATSAPP_NUMBER, getWhatsAppLink } from './site';
 import { visitorCountry } from './prices';
+import { record } from './behaviour';
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1: easy to mix up
 const KEY = 'yef-lead';
@@ -21,6 +22,7 @@ export function withCode(text: string, from: string, code: string): string {
 }
 
 function report(text: string, code: string) {
+  record('whatsapp', code);
   const body = JSON.stringify({ code, text, page: window.location.pathname + window.location.search });
   // sendBeacon still arrives when the phone leaves the page to open WhatsApp.
   if (!navigator.sendBeacon?.('/api/geo', new Blob([body], { type: 'application/json' }))) {

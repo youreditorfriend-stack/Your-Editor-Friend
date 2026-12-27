@@ -59,7 +59,7 @@ export default async function handler(req: any, res: any) {
       let html = await (await fetch(`${origin}/index.html`)).text();
       const title = "Your name in a cinematic title card 🔥";
       // prices: keep in sync with src/config/titlecardPricing.ts
-      const desc = "Your name in a cinematic title card — AE project file ₹149, or I edit it for you for ₹599. Order on WhatsApp.";
+      const desc = "Your name in a cinematic title card — AE project file ₹249, or I edit it for you from ₹599.";
       const image = `${origin}/titlecard/og.jpg`;
       const tags = [
         `<meta property="og:type" content="product">`,
@@ -85,7 +85,43 @@ export default async function handler(req: any, res: any) {
     return;
   }
 
-  // A portfolio video someone shared: /portfolio?v=<YouTube id>.
+  // The page for people who want a video edited. Search engines read these words, so they say what is sold and where.
+  if (kind === "hire") {
+    const host = (req.headers["x-forwarded-host"] || req.headers.host) as string;
+    const proto = ((req.headers["x-forwarded-proto"] as string) || "https").split(",")[0];
+    const origin = `${proto}://${host}`;
+    try {
+      let html = await (await fetch(`${origin}/index.html`)).text();
+      const title = "Hire a Video Editor in Tamil Nadu | Reels, AI Ads, 3D, Motion Graphics";
+      const desc = "Watch my edits, swipe to compare prices and book on WhatsApp. Shop offer ads, AI and 3D ads, real estate reels, talking head reels, motion graphics and title animation. From ₹1,000 a video.";
+      const ld = {
+        "@context": "https://schema.org", "@type": "ProfessionalService", name: "Your Editor Friend", url: `${origin}/hire`, image: `${origin}/works/ueir-3d.jpg`,
+        telephone: "+91 63743 43169", areaServed: ["IN", "AE", "SG", "MY", "US", "GB", "CA"], knowsLanguage: ["ta", "en"], priceRange: "₹1,000 - ₹8,000",
+        makesOffer: ["Video editing", "AI video ads", "3D product ads", "Real estate reels", "Motion graphics", "Movie title design"].map(name => ({ "@type": "Offer", itemOffered: { "@type": "Service", name } })),
+      };
+      const tags = [
+        `<meta name="description" content="${esc(desc)}">`,
+        `<link rel="canonical" href="https://www.youreditorfriend.in/hire">`,
+        `<meta property="og:type" content="website">`,
+        `<meta property="og:url" content="${esc(origin + "/hire")}">`,
+        `<meta property="og:title" content="Need a video edited?">`,
+        `<meta property="og:description" content="${esc(desc)}">`,
+        `<meta property="og:image" content="${esc(origin + "/works/ueir-3d.jpg")}">`,
+        `<meta name="twitter:card" content="summary_large_image">`,
+        `<title>${esc(title)}</title>`,
+        `<script type="application/ld+json">${JSON.stringify(ld)}</script>`,
+      ].join("\n    ");
+      html = html.replace(/<title>[^<]*<\/title>/i, "").replace(/<meta name="description"[^>]*>/i, "").replace(/<\/head>/i, () => `    ${tags}\n  </head>`);
+      res.status(200).setHeader("Content-Type", "text/html; charset=utf-8")
+        .setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600").send(html);
+    } catch (e) {
+      console.error("item-page hire failed:", e);
+      res.status(302).setHeader("Location", "/").send("");
+    }
+    return;
+  }
+
+  // A video someone shared: /hire?v=<YouTube id> (before: /portfolio?v=).
   if (kind === "work") {
     const host = (req.headers["x-forwarded-host"] || req.headers.host) as string;
     const proto = ((req.headers["x-forwarded-proto"] as string) || "https").split(",")[0];
@@ -109,7 +145,7 @@ export default async function handler(req: any, res: any) {
           const image = own ? poster : `https://i.ytimg.com/vi/${id}/maxresdefault.jpg`;
           const tags = [
             `<meta property="og:type" content="website">`,
-            `<meta property="og:url" content="${esc(`${origin}/portfolio?v=${id}`)}">`,
+            `<meta property="og:url" content="${esc(`${origin}/hire?v=${id}`)}">`,
             `<meta property="og:title" content="${esc(title)}">`,
             `<meta property="og:description" content="${esc(desc)}">`,
             `<meta property="og:image" content="${esc(image)}">`,
@@ -123,7 +159,7 @@ export default async function handler(req: any, res: any) {
       console.error("item-page work failed:", e);
     }
     // The page itself still works without the preview tags.
-    if (!html) { res.status(302).setHeader("Location", "/portfolio").send(""); return; }
+    if (!html) { res.status(302).setHeader("Location", "/").send(""); return; }
     res.status(200).setHeader("Content-Type", "text/html; charset=utf-8")
       .setHeader("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600").send(html);
     return;
