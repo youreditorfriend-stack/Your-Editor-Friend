@@ -234,14 +234,35 @@
 .rl-end { display: grid; place-items: center; padding: 90px var(--gut) 40px; background: #EDEDED; color: #0a0a0a; }
 .rl-end > div { max-width: 520px; } .pf .rl-end h2 { font-size: clamp(48px, 15vw, 96px); }
 .rl-end p { margin: 12px 0 0; font-size: 18px; color: #4a4a4f; }
-@media (min-width: 900px) {
-  .pf.rl { --top: 72px; --side: max(24px, calc(50vw - 620px)); --tw: min(370px, 27vw); --room: calc(100vw - 2 * (var(--side) + var(--tw) + 24px)); --fw: min(var(--room), calc((100svh - 112px) * .5625)); }
-  .rl-kinds { inset: 0 auto 0 max(24px, calc(50vw - 620px)); flex-direction: column; justify-content: center; width: 230px; padding: 0; gap: 8px; background: none; pointer-events: none; }
-  .rl-kinds button { flex: none; display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding: 0 18px; font-size: 17px; pointer-events: auto; } .rl-kinds b { font-size: 18px; }
-  .rl-film, .rl-one.wide .rl-film { position: absolute; margin: 0; left: 50%; top: 50%; transform: translate(-50%, -50%); width: var(--fw); height: auto; aspect-ratio: 9/16; border-radius: 18px; overflow: hidden; }
-  .rl-one.wide .rl-film { width: var(--room); aspect-ratio: 16/9; }
-  .rl-text { inset: 0 var(--side) 0 auto; width: var(--tw); padding: 0; background: none; display: flex; flex-direction: column; justify-content: center; }
-  .pf .rl-text h2 { font-size: 52px; } .rl-text p { margin-right: 0; font-size: 18px; } .rl-text .rl-price { font-size: clamp(60px, 5.8vw, 84px); white-space: nowrap; margin-top: 18px; }
-  .rl-arrows { right: auto; left: calc(50% - var(--fw) / 2 - 62px); bottom: 24px; }
+/* Prices on a computer: the prices on top, all films of that kind side by side. */
+.pf.rw { --h: clamp(260px, calc(100svh - 372px), 640px); min-height: calc(100svh - 72px); padding: 24px max(32px, calc(50vw - 640px)) 28px; display: flex; flex-direction: column; justify-content: space-between; gap: 22px; }
+.rw-kinds { display: flex; gap: 12px; }
+.rw-kinds button { flex: 1 1 0; min-height: 112px; padding: 14px 20px; border: 0; border-radius: 16px; background: #1b1b1d; color: #fff; text-align: left; transition: background .25s, color .25s; }
+.rw-kinds span { display: block; font-weight: 700; font-size: 19px; }
+.rw-kinds b { display: block; margin-top: 6px; font: 400 clamp(38px, 3.9vw, 54px)/1.05 Anton, Impact, sans-serif; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rw-kinds small { font: 600 15px/1 Inter, sans-serif; }
+@media (hover: hover) { .rw-kinds button:hover { background: #2a2a2d; } }
+.rw-kinds button[aria-pressed=true] { background: var(--o); color: #120800; }
+.rw-row { position: relative; }
+.rw-films { display: flex; gap: 14px; padding: 5px; margin: 0 -5px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 5px; scrollbar-width: none; animation: rw-in .5s cubic-bezier(.1,.8,.2,1); }
+.rw-films::-webkit-scrollbar { display: none; }
+.rw-films button { flex: none; height: var(--h); aspect-ratio: 9/16; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: #1a1a1c; scroll-snap-align: start; transition: box-shadow .25s; }
+.rw-films button:first-child { margin-left: auto; } .rw-films button:last-child { margin-right: auto; }
+.rw-films button.wide { aspect-ratio: 16/9; }
+.rw-arrow { position: absolute; top: 50%; left: 14px; width: 56px; height: 56px; margin-top: -28px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #fff; color: #0a0a0a; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+.rw-arrow.next { left: auto; right: 14px; } .rw-arrow:disabled { display: none; }
+.rw-films button[aria-pressed=true] { box-shadow: 0 0 0 4px var(--o); }
+.rw-films video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rw-foot { display: grid; grid-template-columns: 1fr 300px; align-items: center; gap: 8px 32px; }
+.rw-foot p { margin: 0; font-size: 19px; line-height: 1.4; } .rw-foot .rl-pack { font-size: 17px; }
+.rw-foot .pf-go { margin: 0; }
+.rw-other { grid-column: 2; min-height: 28px; text-align: center; font-size: 14px; color: #dcdce0; text-decoration: underline; text-underline-offset: 3px; }
+/* Low laptop screens: the prices take one line, so the films stay big. */
+@media (max-height: 760px) {
+  .pf.rw { --h: clamp(300px, calc(100svh - 288px), 640px); padding-top: 14px; padding-bottom: 14px; gap: 12px; }
+  .rw-kinds button { min-height: 64px; padding: 6px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .rw-kinds b { margin: 0; font-size: clamp(20px, 2.4vw, 38px); } .rw-kinds span { font-size: clamp(14px, 1.3vw, 17px); white-space: nowrap; } .rw-kinds small { font-size: 12px; }
 }
+@keyframes rw-in { from { opacity: 0; transform: translateX(60px); } }
+@media (prefers-reduced-motion: reduce) { .rw-films { animation: none; } }
 @media (max-width: 899px) and (max-height: 620px) { .rl-text p:not(.rl-price):not(.rl-pack) { display: none; } }
