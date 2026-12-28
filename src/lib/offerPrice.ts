@@ -33,7 +33,7 @@ export function useOfferPrice() {
   const { user } = useAuth();
   const [got, setGot] = useState<{ uid: string; price: number } | null>(null);
   useEffect(() => {
-    if (!user || !OFFER_BUNDLE.enabled) return;
+    if (!user) return; // also after the offer: this call adds SuperProfile cards to My Library
     let on = true;
     ask(user).then(price => { if (on) setGot({ uid: user.uid, price }); }).catch(() => {});
     return () => { on = false; };

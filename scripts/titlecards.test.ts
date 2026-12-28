@@ -91,7 +91,7 @@ for (const c of TITLE_CARDS) {
 assert.equal((await edit('constructor')).status, 400);
 
 // Past buyers pay 50 less for the offer, only on the account that bought, and nothing sent by the page can fake it
-const { offerHash } = await import('../src/lib/offerHash');
+const { offerHash, salesFrom } = await import('../src/lib/offerHash');
 const signedIn = globalThis.fetch;
 const accounts: Record<string, any> = {
   buyer: { localId: 'buyer', email: 'b@b.test', emailVerified: true }, sp: { localId: 'sp', email: 'Ra.Vi+x@gmail.com', emailVerified: true },
@@ -101,11 +101,12 @@ globalThis.fetch = (async (_: any, o: any) => { const a = accounts[JSON.parse(o.
 docs['users/buyer'] = { payments: [{ itemId: ids.rj }] };
 docs['users/sp'] = {}; docs['users/unverified'] = {};
 docs['users/other'] = { purchases: [ids.scene], payments: [{ itemId: 'course-1' }] };
-docs['private/offerBuyers'] = { hashes: [await offerHash('ravi@gmail.com')] };
+docs['private/offerBuyers'] = { owns: { [await offerHash('ravi@gmail.com')]: [ids.karuppu, ids.rj], [await offerHash('n@b.test')]: [ids.leo] } };
+accounts.fresh = { localId: 'fresh', email: 'n@b.test', emailVerified: true, displayName: 'N', photoUrl: 'p' };
 const full = OFFER_BUNDLE.price, less = full - 50;
 const shown = async (idToken?: string) => (await call(createOrder, { action: 'offer-price', idToken })).price;
 const charged = async (who: string, idToken?: string, itemId = OFFER_BUNDLE.id) => (await call(createOrder, { itemId, uid: who, idToken })).amount / 100;
-for (const [who, want] of [['buyer', less], ['sp', less], ['unverified', full], ['other', full]] as const) {
+for (const [who, want] of [['buyer', less], ['sp', less], ['unverified', full], ['other', full], ['fresh', less]] as const) {
   assert.equal(await shown(who), want, who);
   assert.equal(await charged(who, who), want, who);
 }
@@ -114,6 +115,13 @@ assert.equal(await charged('buyer'), full);             // no proof of who it is
 assert.equal(await charged('buyer', 'fake'), full);
 assert.equal(await charged('other', 'buyer'), full);    // somebody else's sign-in
 assert.equal(await charged('buyer', 'buyer', ids.leo), 299); // only the offer is cheaper
+// SuperProfile cards are in the library, for a new account too; nobody else got anything
+assert.deepEqual(docs['users/sp'].purchases, [ids.karuppu, ids.rj]);
+assert.deepEqual(docs['users/fresh'], { uid: 'fresh', email: 'n@b.test', name: 'N', photo: 'p', purchases: [ids.leo] });
+assert.equal(docs['users/unverified'].purchases, undefined);
+assert.deepEqual(docs['users/other'].purchases, [ids.scene]);
+assert.deepEqual(salesFrom('A@b.co\tRJ Balaji Title Card (Karuppu Movie Inspired) | After Effects\na@b.co, Thalapathy Vijay Title card (Karuppu surya inspiration)\nleo@b.co, School intro\n'),
+  { owns: { 'a@b.co': [ids.rj, ids.karuppu] }, skipped: ['leo@b.co, School intro'] });
 globalThis.fetch = signedIn;
 console.log('title card tests passed');
 process.exit(0);

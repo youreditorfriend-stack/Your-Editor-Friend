@@ -8,8 +8,9 @@
 //   action "visits" { days } → what the latest 1000 visitors did (saved by geo.ts).
 //   action "visits-backup" { key, since } → the same, oldest first, 300 at a time, for the daily copy on the
 //                        owner's computer. That script sends its own key too.
-//   action "offer-buyers" { hashes } → saves who bought a title card on SuperProfile, as hashes of the mail
-//                        addresses only. create-order.ts gives them the lower 2027 offer price. Without hashes: the count.
+//   action "offer-buyers" { owns } → saves who bought which title card on SuperProfile: { hash of the mail address:
+//                        product ids }. create-order.ts opens those cards in My Library and gives the lower 2027
+//                        offer price. Without owns: the count.
 //   action "sheet-sales" { key, days } → paid Razorpay sales for the owner's
 //                        Google Sheet (no customer details). Its script sends
 //                        its own key instead of an idToken.
@@ -21,6 +22,9 @@ import { getFirestore } from "firebase-admin/firestore";
 
 const ADMIN_EMAILS = ["youreditorfriend@gmail.com"];
 const FIREBASE_API_KEY = "AIzaSyBqgmzrNelS701uQ1ngLvcoatUkcBuiRic";
+
+// The five title cards. KEEP IN SYNC with TITLE_CARDS in src/config/titlecardPricing.ts.
+const TITLE_CARD_IDS = ["product-1794393927890", "product-1784754373472", "product-1784320953849", "product-1784322492885", "product-1784318689091"];
 
 async function assertAdmin(idToken?: string) {
   if (!idToken) throw new Error("Not signed in");
@@ -167,12 +171,13 @@ export default async function handler(req: any, res: any) {
     if (action === "visits") return json(res, 200, await visits(Math.min(Math.max(Number(req.body.days) || 7, 1), 365)));
     if (action === "leads") return json(res, 200, await leads());
     if (action === "offer-buyers") {
-      const { hashes } = req.body, ref = adminDb().doc("private/offerBuyers");
-      if (hashes === undefined) { const d = await ref.get(); return json(res, 200, { count: (d.exists && d.data()?.hashes?.length) || 0 }); }
-      if (!Array.isArray(hashes) || !hashes.length || hashes.length > 5000 || !hashes.every((h: any) => /^[0-9a-f]{64}$/.test(h))) return json(res, 400, { error: "Bad list" });
-      const list = [...new Set(hashes)];
-      await ref.set({ hashes: list, at: new Date().toISOString() });
-      return json(res, 200, { count: list.length });
+      const { owns } = req.body, ref = adminDb().doc("private/offerBuyers");
+      if (owns === undefined) { const d = await ref.get(); return json(res, 200, { count: Object.keys((d.exists && d.data()?.owns) || {}).length }); }
+      const rows = owns && typeof owns === "object" ? Object.entries(owns) : [];
+      const ok = ([h, ids]: [string, any]) => /^[0-9a-f]{64}$/.test(h) && Array.isArray(ids) && ids.length > 0 && ids.every(i => TITLE_CARD_IDS.includes(i));
+      if (!rows.length || rows.length > 5000 || !rows.every(ok)) return json(res, 400, { error: "Bad list" });
+      await ref.set({ owns, at: new Date().toISOString() });
+      return json(res, 200, { count: rows.length });
     }
     return json(res, 400, { error: "Unknown action" });
   } catch (e: any) {

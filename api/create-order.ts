@@ -6,7 +6,7 @@
 import crypto from "crypto";
 import Razorpay from "razorpay";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
 function adminDb() {
   if (!getApps().length) {
@@ -161,12 +161,18 @@ async function buyerOff(idToken: unknown, uid?: string): Promise<number> {
     });
     const user = r.ok ? (await r.json())?.users?.[0] : null;
     if (!user?.localId || (uid && uid !== user.localId)) return 0;
-    const me = await adminDb().doc(`users/${user.localId}`).get();
-    const paid = (me.exists ? me.data()?.payments || [] : []) as any[];
-    if (paid.some(p => TITLE_CARD_IDS.includes(p?.itemId))) return BUYER_OFF;
-    if (!user.email || !user.emailVerified) return 0;
-    const list = await adminDb().doc("private/offerBuyers").get();
-    return list.exists && (list.data()?.hashes || []).includes(buyerHash(user.email)) ? BUYER_OFF : 0;
+    const ref = adminDb().doc(`users/${user.localId}`);
+    const [me, list] = await Promise.all([ref.get(), adminDb().doc("private/offerBuyers").get()]);
+    const mine = (me.exists ? me.data() : {}) || {};
+    const bought: string[] = (user.email && user.emailVerified && list.exists && list.data()?.owns?.[buyerHash(user.email)]) || [];
+    // Cards bought on SuperProfile open in My Library here too.
+    if (bought.some(id => !(mine.purchases || []).includes(id))) {
+      // On a first visit the page writes the profile at the same moment: write the same fields, or the
+      // database rules would refuse the page's own write.
+      const profile = me.exists ? {} : { uid: user.localId, email: user.email, name: user.displayName || "", photo: user.photoUrl || "" };
+      await ref.set({ ...profile, purchases: FieldValue.arrayUnion(...bought) }, { merge: true });
+    }
+    return bought.length || (mine.payments || []).some((p: any) => TITLE_CARD_IDS.includes(p?.itemId)) ? BUYER_OFF : 0;
   } catch (e) {
     console.error("buyer check failed:", e);
     return 0;
@@ -246,7 +252,8 @@ export default async function handler(req: any, res: any) {
 
   try {
     const { itemId, uid, couponCode, idToken, action } = req.body || {};
-    // What this visitor would pay for the offer, for the page to show.
+    // What this visitor would pay for the offer, for the page to show. Asked once per visit after signing in,
+    // so it is also where SuperProfile cards are added to My Library.
     if (action === "offer-price") return json(res, 200, { price: OFFER_BUNDLE.price - (await buyerOff(idToken)) });
     if (!itemId || !uid) return json(res, 400, { error: "itemId and uid are required" });
 
