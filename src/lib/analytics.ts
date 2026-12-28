@@ -28,14 +28,15 @@ export async function trackImpression(itemId: string) {
   if (impressionTracked.has(itemId)) return;
   impressionTracked.add(itemId);
 
+  // Once a day per browser: a rush of visitors must not use up the database, which also records payments.
+  const key = `yef-seen-${itemId}`, today = new Date().toISOString().slice(0, 10);
   try {
-    const docRef = doc(db, "analytics", itemId);
-    const snap = await getDoc(docRef);
-    if (snap.exists()) {
-      await updateDoc(docRef, { impressions: increment(1) });
-    } else {
-      await setDoc(docRef, { impressions: 1, views: 0, uniqueViewers: 0, revisits: 0 });
-    }
+    if (localStorage.getItem(key) === today) return;
+    localStorage.setItem(key, today);
+  } catch { /* private mode */ }
+
+  try {
+    await setDoc(doc(db, "analytics", itemId), { impressions: increment(1) }, { merge: true });
   } catch (err) {
     // Fail silently in production to prevent user-facing errors
     console.warn("Analytics trackImpression failed:", err);

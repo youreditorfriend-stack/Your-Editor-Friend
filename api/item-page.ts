@@ -50,6 +50,29 @@ export default async function handler(req: any, res: any) {
   const kind = String(req.query?.kind || "product");
   const id = String(req.query?.id || "");
 
+  // The shop and work lists for every visitor (src/lib/catalog.ts). Vercel answers from its own copy, so the
+  // database is asked about once a minute, however many people come; if it fails, the old copy stays in use.
+  if (kind === "store" || kind === "portfolio") {
+    try {
+      const db = adminDb();
+      let body: any;
+      if (kind === "store") {
+        const [data, titlecard] = await Promise.all([db.doc("store/data").get(), db.doc("store/titlecard").get()]);
+        body = { data: data.data(), titlecard: titlecard.data() || null };
+      } else {
+        const { adminPassword, ...data } = (await db.doc("portfolio/data").get()).data() || {};
+        body = { data };
+      }
+      if (!body.data) throw new Error("empty");
+      res.status(200).setHeader("Content-Type", "application/json")
+        .setHeader("Cache-Control", "public, s-maxage=60, stale-while-revalidate=86400, stale-if-error=86400").send(JSON.stringify(body));
+    } catch (e) {
+      console.error(`item-page ${kind} failed:`, e);
+      res.status(503).setHeader("Cache-Control", "no-store").send("{}");
+    }
+    return;
+  }
+
   // Title card launch offer: fixed share card (1200×630).
   if (kind === "titlecard") {
     try {

@@ -1,12 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { doc, getDoc } from 'firebase/firestore';
 import { AskNeed } from '../components/AskNeed';
 import { useDetailContext } from '../components/Layout';
 import { WorkStage } from '../components/WorkStage';
 import { WorkViewer } from '../components/WorkViewer';
 import { favouriteFirst, Learned, rankWorks, topInterest } from '../src/lib/interest';
-import { db } from '../src/firebase';
+import { loadPortfolioData } from '../src/lib/catalog';
 import { parsePortfolio, PortfolioData, Work } from '../src/lib/portfolio';
 import { Market, marketFor, visitorCountry } from '../src/lib/prices';
 import './portfolio.css';
@@ -21,8 +20,8 @@ function usePortfolio() {
       fetch('/api/geo?works=1').then(r => r.json()).then(j => j?.w || {}).catch(() => ({})),
       new Promise<Learned>(r => setTimeout(() => r({}), 900)),
     ]);
-    Promise.all([getDoc(doc(db, 'portfolio', 'data')), liked])
-      .then(([s, w]) => { if (on) { setLearned(w); setData(parsePortfolio(s.exists() ? s.data() : {})); } })
+    Promise.all([loadPortfolioData(), liked])
+      .then(([s, w]) => { if (on) { setLearned(w); setData(parsePortfolio(s || {})); } })
       .catch(e => { console.error('Failed to load portfolio:', e); if (on) setData(parsePortfolio({})); });
     return () => { on = false; };
   }, []);

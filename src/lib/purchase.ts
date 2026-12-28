@@ -82,6 +82,18 @@ export function loadRazorpay(): Promise<boolean> {
   return rzpScript;
 }
 
+// The customer has paid by now: a slow or busy server must not lose that, so it is asked up to 4 times.
+export async function verifyPayment(resp: any): Promise<Response> {
+  const body = JSON.stringify({ orderId: resp.razorpay_order_id, paymentId: resp.razorpay_payment_id, signature: resp.razorpay_signature });
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch("/api/verify-payment", { method: "POST", headers: { "Content-Type": "application/json" }, body });
+      if (r.ok || (r.status < 500 && r.status !== 429) || i === 3) return r;
+    } catch (e) { if (i === 3) throw e; }
+    await new Promise(done => setTimeout(done, 1500 * 2 ** i));
+  }
+}
+
 // Kicks off the checkout.js fetch as soon as a paid item's purchase card
 // mounts, instead of waiting for the Buy click — that network round-trip
 // (independent of anything server-side) was sitting directly in the
@@ -221,15 +233,7 @@ export function usePurchase() {
         handler: async (resp: any) => {
           finished = true;
           try {
-            const verifyRes = await fetch("/api/verify-payment", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                orderId: resp.razorpay_order_id,
-                paymentId: resp.razorpay_payment_id,
-                signature: resp.razorpay_signature,
-              }),
-            });
+            const verifyRes = await verifyPayment(resp);
             if (!verifyRes.ok) {
               const b = await verifyRes.json().catch(() => ({}));
               logCheckout(item, "verify_failed", { orderId: order.orderId, amount, paymentId: resp.razorpay_payment_id, reason: `${verifyRes.status} ${b?.error || ""}`.trim() });

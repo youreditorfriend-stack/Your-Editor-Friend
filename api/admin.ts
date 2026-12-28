@@ -11,6 +11,11 @@
 //   action "offer-buyers" { owns } → saves who bought which title card on SuperProfile: { hash of the mail address:
 //                        product ids }. create-order.ts opens those cards in My Library and gives the lower 2027
 //                        offer price. Without owns: the count.
+//   actions "links" / "save-links" { urls } → the private links of paid files ({ item id: link }).
+//   actions "give" / "take" { uid, itemId } → a product for one customer, in the library and in entitlements.
+//   action "lock-files" { go } → moves paid links out of the public store data and writes who owns what.
+//                        Without go it only counts.
+//   action "renew-files" { go } → copies paid files to new addresses. The old files stay.
 //   action "sheet-sales" { key, days } → paid Razorpay sales for the owner's
 //                        Google Sheet (no customer details). Its script sends
 //                        its own key instead of an idToken.
@@ -18,7 +23,7 @@
 import crypto from "crypto";
 import { AwsClient } from "aws4fetch";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
-import { getFirestore } from "firebase-admin/firestore";
+import { FieldValue, getFirestore } from "firebase-admin/firestore";
 
 const ADMIN_EMAILS = ["youreditorfriend@gmail.com"];
 const FIREBASE_API_KEY = "AIzaSyBqgmzrNelS701uQ1ngLvcoatUkcBuiRic";
@@ -142,6 +147,92 @@ async function leads() {
   return { leads: snap.docs.map(d => d.data()) };
 }
 
+const isUrl = (u: any) => typeof u === "string" && u.length < 2000 && /^https?:\/\//.test(u);
+const isId = (v: any) => typeof v === "string" && /^[\w:-]{1,128}$/.test(v);
+
+async function links() {
+  const d = await adminDb().doc("private/links").get();
+  return { locked: !!(d.exists && d.data()?.locked), urls: (d.exists && d.data()?.urls) || {} };
+}
+
+async function setOwned(uid: string, itemId: string, on: boolean) {
+  const db = adminDb(), store = ((await db.doc("store/data").get()).data() || {}) as any;
+  const inside = [...(store.bundles || []), { id: "bundle-titlecards-2027", productIds: TITLE_CARD_IDS.slice(0, 4) }].find((b: any) => b.id === itemId)?.productIds || [];
+  const ids = [itemId, ...(on ? inside : [])];
+  const change = on ? FieldValue.arrayUnion(...ids) : FieldValue.arrayRemove(...ids);
+  await db.doc(`entitlements/${uid}`).set({ items: change }, { merge: true });
+  await db.doc(`users/${uid}`).set({ purchases: change }, { merge: true });
+  return { ok: true };
+}
+
+// Order matters: first who owns what, then hide the links, so nobody who paid is locked out in between.
+async function lockFiles(go: boolean) {
+  const db = adminDb(), ref = db.doc("store/data");
+  const store = ((await ref.get()).data() || {}) as any;
+  const all = [...(store.products || []), ...(store.courses || [])];
+  const free = new Set(all.filter((i: any) => i.price === 0).map((i: any) => i.id));
+  const users = await db.collection("users").get();
+  const owners: [string, string[]][] = [];
+  let withoutPayment = 0;
+  users.forEach((u: any) => {
+    const d = u.data(), ids = (d.purchases || []).filter((i: any) => isId(i) && !i.includes("::") && !free.has(i));
+    if (!ids.length) return;
+    owners.push([u.id, ids]);
+    if (!(d.payments || []).length) withoutPayment++;
+  });
+  // Only the first time: later, somebody could have added a product to their own library list.
+  if ((await links()).locked) owners.length = withoutPayment = 0;
+  const open = all.filter((i: any) => i.price > 0 && (i.downloadUrl || i.accessUrl));
+  const report = { paidLinksStillPublic: open.length, peopleWithPaidItems: owners.length, ofThoseWithoutAnyPayment: withoutPayment, changed: go };
+  if (!go) return report;
+
+  for (let i = 0; i < owners.length; i += 400) {
+    const batch = db.batch();
+    owners.slice(i, i + 400).forEach(([uid, ids]) => batch.set(db.doc(`entitlements/${uid}`), { items: FieldValue.arrayUnion(...ids) }, { merge: true }));
+    await batch.commit();
+  }
+  await db.runTransaction(async tx => {
+    const now = ((await tx.get(ref)).data() || {}) as any, urls: Record<string, string> = {};
+    const strip = (list: any[], field: string) => (list || []).map(i => {
+      if (!(i.price > 0)) return i;
+      if (i[field]) urls[i.id] = i[field];
+      return { ...i, [field]: "", hasFile: !!i[field] || !!i.hasFile };
+    });
+    const products = strip(now.products, "downloadUrl"), courses = strip(now.courses, "accessUrl");
+    // The way back: the two lists exactly as they were.
+    if (Object.keys(urls).length) tx.set(db.doc(`private/storeBackup-${Date.now()}`), { products: now.products || [], courses: now.courses || [] });
+    tx.set(db.doc("private/links"), { locked: true, urls }, { merge: true });
+    tx.set(ref, { products, courses }, { merge: true });
+  });
+  return report;
+}
+
+async function renewFiles(go: boolean) {
+  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_PUBLIC_URL } = process.env;
+  if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET || !R2_PUBLIC_URL) return { error: "R2 not configured" };
+  const { locked, urls } = await links();
+  if (!locked) return { error: "Hide the paid links first" };
+  const base = R2_PUBLIC_URL.replace(/\/$/, "") + "/", ref = adminDb().doc("private/links");
+  const ours = Object.entries(urls as Record<string, string>).filter(([, u]) => u.startsWith(base));
+  const report: any = { files: ours.length, storedElsewhere: Object.keys(urls).length - ours.length, renewed: 0, failed: [] as string[] };
+  if (!go) return report;
+  const r2 = new AwsClient({ accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY, service: "s3", region: "auto" });
+  const path = (key: string) => key.split("/").map(encodeURIComponent).join("/");
+  await Promise.all(ours.map(async ([id, url]) => {
+    const old = decodeURIComponent(url.slice(base.length).split("?")[0]);
+    const name = old.split("/").pop()!.replace(/^\d{13}-[a-z0-9]+-/, "");
+    const key = `files/${crypto.randomBytes(16).toString("hex")}/${name}`;
+    const r = await r2.fetch(`https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com/${R2_BUCKET}/${path(key)}`, {
+      method: "PUT", headers: { "x-amz-copy-source": `/${R2_BUCKET}/${path(old)}` },
+    });
+    // S3 can answer 200 with an error inside.
+    if (!r.ok || !(await r.text()).includes("<ETag>")) { report.failed.push(id); return; }
+    await ref.set({ urls: { [id]: base + path(key) }, oldKeys: FieldValue.arrayUnion(old) }, { merge: true });
+    report.renewed++;
+  }));
+  return report;
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
   const { idToken, action } = req.body || {};
@@ -170,6 +261,20 @@ export default async function handler(req: any, res: any) {
     if (action === "r2-usage") return json(res, 200, await r2Usage());
     if (action === "visits") return json(res, 200, await visits(Math.min(Math.max(Number(req.body.days) || 7, 1), 365)));
     if (action === "leads") return json(res, 200, await leads());
+    if (action === "links") return json(res, 200, await links());
+    if (action === "save-links") {
+      const { urls } = req.body, rows = urls && typeof urls === "object" ? Object.entries(urls) : [];
+      if (!rows.length || !rows.every(([id, u]) => isId(id) && isUrl(u))) return json(res, 400, { error: "Bad link" });
+      await adminDb().doc("private/links").set({ urls }, { merge: true });
+      return json(res, 200, { ok: true });
+    }
+    if (action === "give" || action === "take") {
+      const { uid, itemId } = req.body;
+      if (!isId(uid) || !isId(itemId)) return json(res, 400, { error: "Bad customer or product" });
+      return json(res, 200, await setOwned(uid, itemId, action === "give"));
+    }
+    if (action === "lock-files") return json(res, 200, await lockFiles(req.body.go === true));
+    if (action === "renew-files") return json(res, 200, await renewFiles(req.body.go === true));
     if (action === "offer-buyers") {
       const { owns } = req.body, ref = adminDb().doc("private/offerBuyers");
       if (owns === undefined) { const d = await ref.get(); return json(res, 200, { count: Object.keys((d.exists && d.data()?.owns) || {}).length }); }

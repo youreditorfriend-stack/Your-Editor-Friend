@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { db } from "../firebase";
-import { arrayRemove, arrayUnion, collection, doc, getDoc, getDocs, setDoc, updateDoc } from "firebase/firestore";
+import { collection, doc, getDoc, getDocs, setDoc } from "firebase/firestore";
+import { loadLinks, lockLinks, setOwned, withLinks } from "../lib/adminFiles";
 import { DEFAULT_CHECKOUT_HELP, SEED_STORE, StoreData, Product, Course, ProductCategory, PageConfig, Coupon, Bundle, mergePages, netAfterFees } from "../lib/store";
 import { adminAuthBody } from "../lib/adminAuth";
 import { ImageField } from "./ImageField";
@@ -34,12 +35,12 @@ function useAdminStore() {
   useEffect(() => {
     (async () => {
       try {
-        const snap = await getDoc(doc(db, "store", "data"));
+        const [snap, links] = await Promise.all([getDoc(doc(db, "store", "data")), loadLinks()]);
         if (snap.exists()) {
           const d = snap.data() as Partial<StoreData>;
           setData({
-            products: d.products || SEED_STORE.products,
-            courses: d.courses || SEED_STORE.courses,
+            products: withLinks(d.products || SEED_STORE.products, links),
+            courses: withLinks(d.courses || SEED_STORE.courses, links),
             productCategories: d.productCategories || SEED_STORE.productCategories,
             pages: mergePages(d.pages),
             coupons: Array.isArray(d.coupons) ? d.coupons : [],
@@ -61,7 +62,7 @@ function useAdminStore() {
     if (!data) return;
     try {
       // merge: never wipe top-level fields another panel owns (e.g. bundles)
-      await setDoc(doc(db, "store", "data"), data, { merge: true });
+      await setDoc(doc(db, "store", "data"), { ...data, ...(await lockLinks(data.products, data.courses)) }, { merge: true });
       toast.success("Store changes saved live");
     } catch (e) {
       console.error(e);
@@ -709,7 +710,7 @@ export function AdminUsersPanel() {
   useEffect(() => { load(); }, []);
 
   const grant = async (uid: string, itemId: string) => {
-    await updateDoc(doc(db, "users", uid), { purchases: arrayUnion(itemId) });
+    await setOwned(uid, itemId, true);
     setUsers(us => us!.map(u => u.uid === uid ? { ...u, purchases: [...new Set([...u.purchases, itemId])] } : u));
     setGrantFor(null);
     toast.success("Access granted");
@@ -717,7 +718,7 @@ export function AdminUsersPanel() {
 
   const revoke = async (uid: string, itemId: string) => {
     if (!(await confirmDialog({ title: "Remove this item?", description: "It will be removed from the user's library.", danger: true, confirmLabel: "Remove" }))) return;
-    await updateDoc(doc(db, "users", uid), { purchases: arrayRemove(itemId) });
+    await setOwned(uid, itemId, false);
     setUsers(us => us!.map(u => u.uid === uid ? { ...u, purchases: u.purchases.filter(p => p !== itemId) } : u));
     toast.success("Access removed");
   };

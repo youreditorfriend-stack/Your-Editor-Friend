@@ -8,6 +8,8 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../src/lib/auth';
 import { getPostPurchaseRecommendations, hasClaimedFreeAssets, hasFreeAssets, useStore } from '../src/lib/store';
 import { getWhatsAppLink } from '../src/lib/site';
+import { FileButton } from '../components/FileButton';
+import { hasDownload } from '../src/lib/files';
 import { RateWidget } from '../components/ReviewsSection';
 
 export const Library: React.FC = () => {
@@ -96,15 +98,13 @@ export const Library: React.FC = () => {
                           <h3 className="font-semibold text-lg mb-1">{c.title}</h3>
                           <p className="text-zinc-500 text-xs font-light">{c.tagline}</p>
                         </div>
-                        {c.accessUrl ? (
-                          <a
-                            href={c.accessUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
+                        {hasDownload(c) ? (
+                          <FileButton
+                            item={c}
                             className="mt-4 inline-flex items-center justify-center gap-2 bg-[#FF7A1A] hover:brightness-110 text-black px-6 py-2.5 rounded-xl text-sm font-semibold transition-all"
                           >
                             <Play size={15} /> Watch Course
-                          </a>
+                          </FileButton>
                         ) : (
                           <a
                             href={getWhatsAppLink(`Hi Janish! I purchased "${c.title}" — please share the course access link. My email: ${user.email}`)}
@@ -141,15 +141,13 @@ export const Library: React.FC = () => {
                           <div className="mb-2 text-[10px] uppercase tracking-widest font-bold text-zinc-500">Free assets only</div>
                         )}
                         {owned && (
-                          p.downloadUrl ? (
-                            <a
-                              href={p.downloadUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
+                          hasDownload(p) ? (
+                            <FileButton
+                              item={p}
                               className="inline-flex items-center justify-center gap-2 bg-[#25D366] hover:bg-green-400 text-black px-4 py-2.5 rounded-xl text-sm font-bold transition-all"
                             >
                               <Download size={15} /> Download
-                            </a>
+                            </FileButton>
                           ) : (
                             <a
                               href={getWhatsAppLink(`Hi Janish! I own "${p.name}" — please share the download link. My email: ${user.email}`)}

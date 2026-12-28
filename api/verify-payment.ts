@@ -29,6 +29,11 @@ const OFFER_BUNDLE = {
   price: 299,
 };
 
+// The server's own record of what was paid for. create-order.ts gives a paid file's link only from this;
+// `users/<uid>.purchases` is for showing the library and can be changed by the visitor.
+const entitle = (db: FirebaseFirestore.Firestore, uid: string, ids: string[]) =>
+  db.doc(`entitlements/${uid}`).set({ items: FieldValue.arrayUnion(...ids) }, { merge: true });
+
 async function sendPurchaseEmail(
   db: FirebaseFirestore.Firestore,
   uid: string,
@@ -198,8 +203,12 @@ async function confirmTitleCard(rzp: any, order: any, orderId: string, paymentId
   const grant: any = {
     payments: FieldValue.arrayUnion({ itemId: "titlecard-edit", orderId, paymentId, amount: order.amount, couponCode: null, at: new Date().toISOString() }),
   };
-  if ((result as any).fileProductId) grant.purchases = FieldValue.arrayUnion((result as any).fileProductId);
-  try { await db.doc(`users/${d.uid}`).set(grant, { merge: true }); } catch (e) { console.error("titlecard grant failed", e); }
+  const fileId = (result as any).fileProductId;
+  if (fileId) grant.purchases = FieldValue.arrayUnion(fileId);
+  try {
+    if (fileId) await entitle(db, d.uid, [fileId]);
+    await db.doc(`users/${d.uid}`).set(grant, { merge: true });
+  } catch (e) { console.error("titlecard grant failed", e); }
 
   const paid = Math.round(Number(order.amount) / 100);
   const batchTxt = (result as any).batch ? `${(result as any).batch.name} · delivery by ${(result as any).batch.date}` : "";
@@ -282,6 +291,8 @@ export default async function handler(req: any, res: any) {
     // ever written here (Admin SDK), so the client can't restart the window.
     const userSnap = await db.doc(`users/${uid}`).get();
     const userData = userSnap.exists ? userSnap.data() || {} : {};
+    // The page asks again when the answer got lost: the same payment is recorded once.
+    const again = (userData.payments || []).some((p: any) => p?.paymentId === paymentId);
     const isFirstPayment = !userData.firstPurchaseAt && !(userData.payments || []).length;
 
     // A bundle grants itself plus every product inside it, so each product
@@ -290,6 +301,8 @@ export default async function handler(req: any, res: any) {
     const bundle = [OFFER_BUNDLE, ...((storeSnapForGrant.data() || {}).bundles || [])].find((b: any) => b.id === itemId);
     const grantIds: string[] = [itemId, ...(Array.isArray(bundle?.productIds) ? bundle.productIds : [])];
 
+    await entitle(db, uid, grantIds);
+    if (again) return json(res, 200, { ok: true, itemId });
     await db.doc(`users/${uid}`).set(
       {
         ...(isFirstPayment ? { firstPurchaseAt: new Date().toISOString() } : {}),
@@ -308,7 +321,7 @@ export default async function handler(req: any, res: any) {
 
     // If a coupon was used, bump its uses counter transactionally so concurrent
     // purchases with a maxUses cap can't both slip through.
-    if (couponCode) {
+    if (couponCode) try {
       const ref = db.doc("store/data");
       await db.runTransaction(async tx => {
         const snap = await tx.get(ref);
@@ -321,7 +334,7 @@ export default async function handler(req: any, res: any) {
         );
         tx.update(ref, { coupons: next });
       });
-    }
+    } catch (e) { console.error("coupon count failed", e); } // the product is already unlocked
 
     // Best-effort purchase confirmation email — never blocks the grant.
     // Needs RESEND_API_KEY (and optionally EMAIL_FROM) in the environment;

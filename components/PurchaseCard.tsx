@@ -10,6 +10,8 @@ import { preloadRazorpay, useFirstBuyerDiscount, usePurchase } from "../src/lib/
 import { useAuth } from "../src/lib/auth";
 import { getWhatsAppLink } from "../src/lib/site";
 import { fireSuccessConfetti } from "../src/lib/confetti";
+import { FileButton } from "./FileButton";
+import { hasDownload } from "../src/lib/files";
 import { PostPurchaseRecommendations } from "./PostPurchaseRecommendations";
 
 // The purchase card lives on every item detail page.
@@ -360,9 +362,9 @@ export const PurchaseCard: React.FC<{
             <div className="w-16 h-16 rounded-full bg-[#25D366] text-black grid place-items-center mx-auto"><Check size={32} strokeWidth={3} /></div>
             <h3 className="text-xl font-extrabold mt-4">It's yours! 🎉</h3>
             <p className="text-zinc-400 text-sm mt-1">{title} is saved in <b className="text-white">My Library</b> — download it anytime.</p>
-            {"downloadUrl" in item && (item as Product).downloadUrl && (
-              <a href={(item as Product).downloadUrl} target="_blank" rel="noopener noreferrer"
-                className="mt-5 w-full h-12 rounded-xl bg-[#25D366] text-black font-bold flex items-center justify-center gap-2"><Download size={17} /> Download now</a>
+            {item.kind !== "course" && hasDownload(item) && (
+              <FileButton item={item}
+                className="mt-5 w-full h-12 rounded-xl bg-[#25D366] text-black font-bold flex items-center justify-center gap-2"><Download size={17} /> Download now</FileButton>
             )}
             <Link to="/my-library" className="mt-2 w-full h-11 rounded-xl border border-white/15 text-white font-bold text-sm flex items-center justify-center gap-2 hover:bg-white/5">Open My Library</Link>
             {(((item as Product).assetGen) || (item as Product).tutorialUrl) && (
@@ -436,13 +438,13 @@ const BuyButton: React.FC<{
     "w-full py-3.5 rounded-xl text-base font-bold flex items-center justify-center gap-2 transition-all disabled:opacity-50 disabled:cursor-not-allowed";
 
   if (owned) {
-    const dl = item.kind !== "course" ? (item as Product).downloadUrl : "";
+    const dl = item.kind !== "course" && hasDownload(item);
     return (
       <div className="flex gap-2 w-full">
         {dl && (
-          <a href={dl} target="_blank" rel="noopener noreferrer" className={`${cls} bg-[#25D366] text-black hover:bg-green-400`}>
+          <FileButton item={item} className={`${cls} bg-[#25D366] text-black hover:bg-green-400`}>
             <Download size={17} /> Download
-          </a>
+          </FileButton>
         )}
         <Link to="/my-library" className={`${cls} bg-[#25D366]/15 text-[#25D366] border border-[#25D366]/30 hover:bg-[#25D366]/25`}>
           <Check size={17} /> {dl ? "My Library" : "Owned — Open Library"}

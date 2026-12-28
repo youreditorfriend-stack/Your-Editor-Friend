@@ -152,24 +152,34 @@ function buyerHash(email: string) {
 }
 
 // Who is asking is proven by the Google sign-in token, never by a uid or mail address the page sends.
+async function signedIn(idToken: unknown): Promise<any | null> {
+  if (typeof idToken !== "string" || !idToken) return null;
+  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken }),
+  });
+  const user = r.ok ? (await r.json())?.users?.[0] : null;
+  return user?.localId ? user : null;
+}
+
+// Title cards this person bought on SuperProfile (list saved from the admin).
+const superProfileCards = (user: any, list: any): string[] =>
+  (user.email && user.emailVerified && list.exists && list.data()?.owns?.[buyerHash(user.email)]) || [];
+
 // `purchases` can be changed by the visitor, so it proves nothing: `payments` is what verify-payment writes.
 async function buyerOff(idToken: unknown, uid?: string): Promise<number> {
-  if (typeof idToken !== "string" || !idToken) return 0;
   try {
-    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken }),
-    });
-    const user = r.ok ? (await r.json())?.users?.[0] : null;
-    if (!user?.localId || (uid && uid !== user.localId)) return 0;
+    const user = await signedIn(idToken);
+    if (!user || (uid && uid !== user.localId)) return 0;
     const ref = adminDb().doc(`users/${user.localId}`);
     const [me, list] = await Promise.all([ref.get(), adminDb().doc("private/offerBuyers").get()]);
     const mine = (me.exists ? me.data() : {}) || {};
-    const bought: string[] = (user.email && user.emailVerified && list.exists && list.data()?.owns?.[buyerHash(user.email)]) || [];
+    const bought = superProfileCards(user, list);
     // Cards bought on SuperProfile open in My Library here too.
     if (bought.some(id => !(mine.purchases || []).includes(id))) {
       // On a first visit the page writes the profile at the same moment: write the same fields, or the
       // database rules would refuse the page's own write.
       const profile = me.exists ? {} : { uid: user.localId, email: user.email, name: user.displayName || "", photo: user.photoUrl || "" };
+      await adminDb().doc(`entitlements/${user.localId}`).set({ items: FieldValue.arrayUnion(...bought) }, { merge: true });
       await ref.set({ ...profile, purchases: FieldValue.arrayUnion(...bought) }, { merge: true });
     }
     return bought.length || (mine.payments || []).some((p: any) => TITLE_CARD_IDS.includes(p?.itemId)) ? BUYER_OFF : 0;
@@ -177,6 +187,26 @@ async function buyerOff(idToken: unknown, uid?: string): Promise<number> {
     console.error("buyer check failed:", e);
     return 0;
   }
+}
+
+// The link of a file, for those who may have it. `entitlements/<uid>` is written only by the server
+// (verify-payment, admin); no browser can read or change it.
+async function download(idToken: unknown, itemId: unknown, res: any) {
+  if (typeof itemId !== "string" || !itemId) return json(res, 400, { error: "itemId is required" });
+  const user = await signedIn(idToken);
+  if (!user) return json(res, 401, { error: "Please sign in again." });
+  const db = adminDb();
+  const [store, links, owned, list] = await Promise.all(
+    ["store/data", "private/links", `entitlements/${user.localId}`, "private/offerBuyers"].map(p => db.doc(p).get()));
+  const d = (store.data() || {}) as any;
+  const item = [...(d.products || []), ...(d.courses || [])].find((x: any) => x.id === itemId);
+  if (!item) return json(res, 404, { error: "This file was not found." });
+  const mine: string[] = [...((owned.exists && owned.data()?.items) || []), ...superProfileCards(user, list)];
+  if (item.price !== 0 && !mine.includes(itemId)) return json(res, 403, { error: "No payment was found for this Google account." });
+  const url = (links.exists && links.data()?.urls?.[itemId]) || item.downloadUrl || item.accessUrl;
+  if (!url) return json(res, 404, { error: "The file is not ready yet." });
+  res.setHeader("Cache-Control", "no-store");
+  return json(res, 200, { url });
 }
 
 async function loadStore(itemId: string) {
@@ -244,6 +274,14 @@ async function firstBuyerWindowActive(uid: string, now: Date): Promise<boolean> 
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
 
+  const { itemId, uid, couponCode, idToken, action } = req.body || {};
+  if (action === "download") {
+    try { return await download(idToken, itemId, res); } catch (e) {
+      console.error("download failed:", e);
+      return json(res, 500, { error: "Could not open the file. Please try again." });
+    }
+  }
+
   const keyId = process.env.RAZORPAY_KEY_ID;
   const keySecret = process.env.RAZORPAY_KEY_SECRET;
   const country = countryOf(req);
@@ -251,7 +289,6 @@ export default async function handler(req: any, res: any) {
   if (!keyId || !keySecret) return json(res, 503, { error: "Razorpay not configured" });
 
   try {
-    const { itemId, uid, couponCode, idToken, action } = req.body || {};
     // What this visitor would pay for the offer, for the page to show. Asked once per visit after signing in,
     // so it is also where SuperProfile cards are added to My Library.
     if (action === "offer-price") return json(res, 200, { price: OFFER_BUNDLE.price - (await buyerOff(idToken)) });

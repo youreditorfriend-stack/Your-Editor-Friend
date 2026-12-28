@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { arrayUnion, collection, doc, getDocs, limit, query, updateDoc, where } from "firebase/firestore";
+import { collection, getDocs, limit, query, where } from "firebase/firestore";
+import { setOwned } from "../lib/adminFiles";
 import { Copy, Gift, Search } from "lucide-react";
 import { db } from "../firebase";
 import { useStore } from "../lib/store";
@@ -70,7 +71,7 @@ export function AdminSupport({ initialEmail = "" }: { initialEmail?: string }) {
   const give = async () => {
     if (!res?.uid || !giveId) return;
     try {
-      await updateDoc(doc(db, "users", res.uid), { purchases: arrayUnion(giveId) });
+      await setOwned(res.uid, giveId, true);
       toast.success(`Unlocked “${nameOf(giveId)}”`);
       run();
     } catch (e: any) { toast.error("Could not unlock: " + (e?.message || "")); }

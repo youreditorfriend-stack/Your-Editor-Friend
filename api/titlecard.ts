@@ -87,6 +87,13 @@ function priceForSlot(offer: any, slot: number) {
 
 const clean = (v: any, max: number) => String(v ?? "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, max);
 
+// What this person owns. Once the paid files are locked (admin > Storage) only the server's own record counts:
+// `purchases` can be changed by the visitor.
+async function ownedBy(db: any, uid: string): Promise<string[]> {
+  const [links, owned, user] = await Promise.all(["private/links", `entitlements/${uid}`, `users/${uid}`].map(p => db.doc(p).get()));
+  return (links.data()?.locked ? owned.data()?.items : user.data()?.purchases) || [];
+}
+
 export default async function handler(req: any, res: any) {
   if (req.method !== "POST") return json(res, 405, { error: "Method not allowed" });
   const body = req.body || {};
@@ -135,8 +142,7 @@ export default async function handler(req: any, res: any) {
         const key = String(body.card || "scene");
         const card = Object.hasOwn(EDIT_CARDS, key) ? EDIT_CARDS[key] : null;
         if (!card) return json(res, 400, { error: "Ask for this title card's edit on WhatsApp" });
-        const us = await db.doc(`users/${user.uid}`).get();
-        const bought = (us.data()?.purchases || []) as string[];
+        const bought = await ownedBy(db, user.uid);
         const upgrade = bought.includes(card.productId) && !bought.includes(OFFER_ID);
         let file = card.file;
         if (upgrade && file === undefined) {
@@ -187,8 +193,7 @@ export default async function handler(req: any, res: any) {
       const filePrice = Number(fileProduct?.price ?? offer.filePrice) || 0;
       let upgrade = false;
       if (offer.fileProductId) {
-        const us = await db.doc(`users/${user.uid}`).get();
-        upgrade = ((us.data()?.purchases || []) as string[]).includes(offer.fileProductId);
+        upgrade = (await ownedBy(db, user.uid)).includes(offer.fileProductId);
       }
       let amount = Math.max(1, upgrade ? slotPrice - filePrice : slotPrice);
 

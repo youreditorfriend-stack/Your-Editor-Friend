@@ -7,7 +7,7 @@ import { usePurchase } from "../src/lib/purchase";
 import { getWhatsAppLink } from "../src/lib/site";
 import { useTestimonials } from "../src/lib/testimonials";
 import { createSimpleEditOrder, useTitleCardOffer } from "../src/lib/titlecard";
-import { loadRazorpay } from "../src/lib/purchase";
+import { loadRazorpay, verifyPayment } from "../src/lib/purchase";
 import { track } from "../src/lib/track";
 import {
   EDIT_TIERS, EXAMPLES, OFFER_BUNDLE, PROJECT_FILE, SEND_ON_WHATSAPP, SHOW_SOCIAL_PROOF, SOCIAL_PROOF_COUNT, TITLE_CARDS, askEditMessage, paidMessage, waText,
@@ -124,10 +124,7 @@ const TitleCard: React.FC = () => {
         handler: async (resp: any) => {
           finished = true;
           try {
-            const r = await fetch("/api/verify-payment", {
-              method: "POST", headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ orderId: resp.razorpay_order_id, paymentId: resp.razorpay_payment_id, signature: resp.razorpay_signature }),
-            });
+            const r = await verifyPayment(resp);
             const b = await r.json().catch(() => ({}));
             if (r.ok && b?.titlecard?.id) {
               setDoneId(b.titlecard.id);

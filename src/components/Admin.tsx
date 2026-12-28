@@ -22,6 +22,7 @@ import { AdminPagesPanel, AdminProductsPanel, AdminCoursesPanel, AdminUsersPanel
 import { PromptKitEditor } from "./PromptKitEditor";
 import { AdminPayments, useProblemCount } from "./AdminPayments";
 import { AdminSupport } from "./AdminSupport";
+import { loadLinks, lockLinks, withLinks } from "../lib/adminFiles";
 import { AdminLeads } from "./AdminLeads";
 import { AdminOfferBuyers } from "./AdminOfferBuyers";
 import { AdminVisitors } from "./AdminVisitors";
@@ -34,6 +35,7 @@ import { AdminCustomers } from "./AdminCustomers";
 import { AdminEmail } from "./AdminEmail";
 import { AdminSiteMap } from "./AdminSiteMap";
 import { AdminStorage } from "./AdminStorage";
+import { AdminFileLock } from "./AdminFileLock";
 import { AdminTitleCard, useTitleCardOrders } from "./AdminTitleCard";
 import { CreditCard as CreditCardIcon, LifeBuoy, Star as StarIcon, Mail, HardDrive } from "lucide-react";
 import { Layers, Copy as CopyIcon, Search as SearchIcon, ImagePlus, Pencil } from "lucide-react";
@@ -266,11 +268,12 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
     const fetchData = async () => {
       setLoadingData(true);
       try {
-        const [portfolioSnap, storeSnap, usersSnap, analytics] = await Promise.all([
+        const [portfolioSnap, storeSnap, usersSnap, analytics, links] = await Promise.all([
           getDoc(doc(db, "portfolio", "data")),
           getDoc(doc(db, "store", "data")),
           getDocs(collection(db, "users")),
           loadAllAnalytics(),
+          loadLinks(),
         ]);
         setAnalyticsMap(analytics);
 
@@ -294,8 +297,8 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
 
         if (storeSnap.exists()) {
           const d = storeSnap.data();
-          setStoreProducts(d.products || []);
-          setStoreCourses(d.courses || []);
+          setStoreProducts(withLinks(d.products || [], links));
+          setStoreCourses(withLinks(d.courses || [], links));
           setProductCategories(d.productCategories || []);
           setPageConfigs(d.pages || []);
           setCoupons(d.coupons || []);
@@ -349,9 +352,10 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
         adminPassword
       };
 
+      const open = await lockLinks(activeProducts, activeCourses);
       const sData = {
-        products: activeProducts.map(p => ({ ...p, free: p.price === 0 })),
-        courses: activeCourses.map(c => ({ ...c, free: c.price === 0 })),
+        products: open.products.map(p => ({ ...p, free: p.price === 0 })),
+        courses: open.courses.map(c => ({ ...c, free: c.price === 0 })),
         productCategories,
         // pages are owned by the Show / hide screen — not written here, so a
         // product save can never undo a visibility change (merge keeps them).
@@ -1131,7 +1135,7 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
                 <AdminCustomers onEmail={(emails) => { setEmailPreset(emails); setActiveTab("email"); }} />
               )}
               {activeTab === "email" && <AdminEmail preset={emailPreset} />}
-              {activeTab === "storage" && <AdminStorage />}
+              {activeTab === "storage" && <><AdminStorage /><AdminFileLock /></>}
               {activeTab === "titlecard" && <AdminTitleCard data={tcOrders} />}
 
               {activeTab === "payments" && (

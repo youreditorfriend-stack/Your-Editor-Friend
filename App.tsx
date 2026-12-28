@@ -7,6 +7,7 @@
 import React, { Suspense, lazy } from 'react';
 import { BrowserRouter as Router, Navigate, Routes, Route, useLocation } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { CrashGuard } from './components/CrashGuard';
 import { PageGate } from './components/PageGate';
 import { Home } from './pages/Home';
 import { Products } from './pages/Products';
@@ -73,6 +74,7 @@ const OldPortfolio: React.FC = () => <Navigate to={`/hire${useLocation().search}
 
 const App: React.FC = () => {
   return (
+    <CrashGuard>
     <AuthProvider>
       <Router>
         <Routes>
@@ -96,6 +98,7 @@ const App: React.FC = () => {
         </Routes>
       </Router>
     </AuthProvider>
+    </CrashGuard>
   );
 };
 

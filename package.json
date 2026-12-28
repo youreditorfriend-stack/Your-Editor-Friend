@@ -12,6 +12,7 @@
     "test:ppp": "node scripts/sync-ppp.mjs --check && tsx scripts/ppp.test.ts",
     "sync:ppp": "node scripts/sync-ppp.mjs",
     "test:titlecards": "tsx --experimental-test-module-mocks scripts/titlecards.test.ts",
+    "test:files": "tsx --experimental-test-module-mocks scripts/files.test.ts",
     "test:prices": "node scripts/sync-prices.mjs --check && tsx scripts/portfolio.test.ts && tsx scripts/lead.test.ts",
     "test:visits": "tsx scripts/visits.test.ts",
     "sync:prices": "node scripts/sync-prices.mjs"

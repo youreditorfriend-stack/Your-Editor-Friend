@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { doc, getDoc } from "firebase/firestore";
-import { db } from "../firebase";
+import { loadStoreData } from "./catalog";
 import { OFFER_BUNDLE, PROJECT_FILE } from "../config/titlecardPricing";
 
 const TITLECARD_FILE_PRICE = PROJECT_FILE.price;
@@ -32,7 +31,8 @@ export interface Product extends DetailContent {
   category: string; // legacy single ProductCategory id — kept for back-compat, mirrors categories[0]
   categories?: string[]; // ProductCategory ids this product belongs to (multi-category)
   free: boolean;
-  downloadUrl: string; // delivered after purchase / claim
+  downloadUrl: string; // free items only; a paid item's link is private, see src/lib/files.ts
+  hasFile?: boolean;   // a paid item whose link the server keeps
   // Bonus free assets on a paid product: extra button on the detail page +
   // library card. Absent/false = hidden (default off), so existing products
   // are unaffected.
@@ -87,7 +87,8 @@ export interface Course extends DetailContent {
   originalPrice?: number;
   features: string[];
   free: boolean;
-  accessUrl: string; // course link delivered after purchase
+  accessUrl: string; // free courses only, like Product.downloadUrl
+  hasFile?: boolean;
   badge?: string;
   enabled: boolean;
   // enabled + live=false → listed as "Coming Soon": visible in the catalogue
@@ -326,13 +327,10 @@ export function useStore() {
     if (cache) return;
     (async () => {
       try {
-        const [snap, tcSnap] = await Promise.all([
-          getDoc(doc(db, "store", "data")),
-          getDoc(doc(db, "store", "titlecard")).catch(() => null),
-        ]);
-        const tcFileId: string = tcSnap?.exists() ? (tcSnap.data()?.fileProductId || "") : "";
-        if (snap.exists()) {
-          const d = snap.data();
+        const saved = await loadStoreData();
+        const tcFileId: string = saved?.titlecard?.fileProductId || "";
+        if (saved) {
+          const d = saved.data;
           cache = {
             products: d.products?.length ? d.products : SEED_STORE.products,
             courses: d.courses?.length ? d.courses : SEED_STORE.courses,

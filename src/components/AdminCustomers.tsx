@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { arrayRemove, arrayUnion, collection, doc, getDocs, updateDoc } from "firebase/firestore";
+import { collection, getDocs } from "firebase/firestore";
+import { setOwned } from "../lib/adminFiles";
 import { Download, Gift, Mail, Search, X } from "lucide-react";
 import { db } from "../firebase";
 import { netAfterFees, useStore } from "../lib/store";
@@ -82,12 +83,12 @@ export function AdminCustomers({ onEmail }: { onEmail: (emails: string[]) => voi
   const SEGS: [Seg, string][] = [["all", "All"], ["paid", "💰 Paid"], ["free", "🎁 Free only"], ["never", "∅ Never downloaded"], ["top", "🏆 Top profit"], ["recent", "🆕 Joined 30d"], ["inactive", "😴 Inactive 30d"], ["coupon", "🏷 Used coupon"]];
 
   const give = async (uid: string, id: string) => {
-    try { await updateDoc(doc(db, "users", uid), { purchases: arrayUnion(id) }); toast.success(`Gave “${item(id)?.name || id}”`); setGiveId(""); load(); }
+    try { await setOwned(uid, id, true); toast.success(`Gave “${item(id)?.name || id}”`); setGiveId(""); load(); }
     catch (e: any) { toast.error("Could not give: " + (e?.message || "")); }
   };
   const remove = async (uid: string, id: string) => {
     if (!(await confirmDialog({ title: `Remove “${item(id)?.name || id}” from this customer?`, danger: true, confirmLabel: "Remove" }))) return;
-    try { await updateDoc(doc(db, "users", uid), { purchases: arrayRemove(id) }); toast.success("Removed"); load(); }
+    try { await setOwned(uid, id, false); toast.success("Removed"); load(); }
     catch (e: any) { toast.error("Could not remove: " + (e?.message || "")); }
   };
   const exportCsv = () => {

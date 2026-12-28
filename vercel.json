@@ -1,4 +1,8 @@
 {
+  "headers": [
+    {"source": "/assets/(.*)", "headers": [{"key": "Cache-Control", "value": "public, max-age=86400"}]},
+    {"source": "/(.*)\\.(mp4|jpg|png|webp|mp3|woff2)", "headers": [{"key": "Cache-Control", "value": "public, max-age=86400"}]}
+  ],
   "rewrites": [
     {"source": "/api/(.*)", "destination": "/api/$1"},
     {"source": "/products/:id", "destination": "/api/item-page?kind=product&id=:id"},
@@ -7,6 +11,6 @@
     {"source": "/hire", "has": [{"type": "query", "key": "v", "value": "(?<id>.+)"}], "destination": "/api/item-page?kind=work&id=:id"},
     {"source": "/hire", "destination": "/api/item-page?kind=hire"},
     {"source": "/portfolio", "has": [{"type": "query", "key": "v", "value": "(?<id>.+)"}], "destination": "/api/item-page?kind=work&id=:id"},
-    {"source": "/(.*)", "destination": "/index.html"}
+    {"source": "/((?!assets/).*)", "destination": "/index.html"}
   ]
 }

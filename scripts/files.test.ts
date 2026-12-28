@@ -1,0 +1,160 @@
+// Runs the real server code against a fake database: a paid file's link reaches only people who paid.
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { mock } from 'node:test';
+
+const base = 'https://files.test', link = (n: string) => `${base}/files/1784322492885-ab12cd34-${n}.zip`;
+const LEO = 'product-1784754373472', RJ = 'product-1784318689091', KARUPPU = 'product-1784320953849';
+const fresh = () => ({
+  'store/data': { pages: [{ id: 'keep' }],
+    products: [{ id: LEO, name: 'Leo', price: 299, downloadUrl: link('leo') }, { id: RJ, name: 'RJ', price: 149, downloadUrl: link('rj') },
+      { id: KARUPPU, name: 'K', price: 149, downloadUrl: 'https://drive.test/k' }, { id: 'free-1', name: 'F', price: 0, downloadUrl: link('free') }],
+    courses: [{ id: 'course-1', title: 'C', price: 999, accessUrl: 'https://yt.test/c' }] },
+  'store/titlecard': {},
+  'users/paid': { purchases: [LEO, 'free-1', `${RJ}::free`], payments: [{ itemId: LEO }] }, 'users/gift': { purchases: [RJ] },
+  'users/nobody': { purchases: ['free-1'] }, 'users/thief': { purchases: [] },
+} as Record<string, any>);
+let docs = fresh();
+const op = (kind: string) => (...v: any[]) => ({ [kind]: v });
+const merge = (old: any, v: any): any => {
+  if (v?.union) return [...new Set([...(old || []), ...v.union])];
+  if (v?.remove) return (old || []).filter((x: any) => !v.remove.includes(x));
+  if (v && typeof v === 'object' && !Array.isArray(v)) return Object.fromEntries([...new Set([...Object.keys(old || {}), ...Object.keys(v)])].map(k => [k, k in v ? merge(old?.[k], v[k]) : old[k]]));
+  return v;
+};
+const put = (p: string, v: any, o?: any) => { docs[p] = merge(o?.merge ? docs[p] : undefined, v); };
+const snap = (p: string) => ({ id: p.split('/')[1], exists: !!docs[p], data: () => docs[p] && structuredClone(docs[p]) });
+const ref = (p: string) => ({ p, get: async () => snap(p), set: async (v: any, o: any) => put(p, v, o) });
+const db = {
+  doc: ref,
+  collection: (c: string) => ({ get: async () => Object.keys(docs).filter(p => p.startsWith(`${c}/`)).map(snap) }),
+  batch: () => { const w: any[] = []; return { set: (r: any, v: any, o: any) => w.push([r.p, v, o]), commit: async () => w.forEach(x => put(...(x as [string, any, any]))) }; },
+  runTransaction: async (f: any) => { const w: any[] = []; const r = await f({ get: (x: any) => x.get(), set: (x: any, v: any, o: any) => w.push([x.p, v, o]) }); w.forEach(x => put(...(x as [string, any, any]))); return r; },
+};
+const orders: Record<string, any> = {};
+class Razorpay { orders = { create: async (o: any) => (orders[`o${Object.keys(orders).length}`] = { ...o, id: `o${Object.keys(orders).length}` }), fetch: async (id: string) => orders[id] }; }
+mock.module('razorpay', { defaultExport: Razorpay });
+mock.module('firebase-admin/app', { namedExports: { cert: () => ({}), getApps: () => [1], initializeApp: () => ({}) } });
+mock.module('firebase-admin/firestore', { namedExports: { getFirestore: () => db, FieldValue: { arrayUnion: op('union'), arrayRemove: op('remove') } } });
+mock.module('../src/firebase', { namedExports: { auth: {}, db: {} } });
+const copies: string[] = [];
+let copyWorks = true;
+mock.module('aws4fetch', { namedExports: { AwsClient: class { async fetch(u: string, o: any) { copies.push(`${o.headers['x-amz-copy-source']} > ${u}`); return { ok: true, text: async () => (copyWorks ? '<ETag>1</ETag>' : '<Error/>') }; } } } });
+Object.assign(process.env, { RAZORPAY_KEY_ID: 'test', RAZORPAY_KEY_SECRET: 'test', R2_ACCOUNT_ID: 'a', R2_ACCESS_KEY_ID: 'a', R2_SECRET_ACCESS_KEY: 'a', R2_BUCKET: 'b', R2_PUBLIC_URL: `${base}/`, RESEND_API_KEY: 'x' });
+const mails: any[] = [];
+const people = ['paid', 'gift', 'nobody', 'thief', 'buyer', 'sp'];
+globalThis.fetch = (async (u: any, o: any) => {
+  const body = JSON.parse(o.body);
+  if (String(u).includes('resend')) { mails.push(body); return { ok: true, json: async () => ({}) }; }
+  const t = body.idToken, user = t === 'admin' ? { localId: 'admin', email: 'youreditorfriend@gmail.com', emailVerified: true } : people.includes(t) && { localId: t, email: `${t}@b.test`, emailVerified: true };
+  return { ok: !!user, json: async () => ({ users: user ? [user] : [] }) };
+}) as any;
+const call = async (h: any, body: any) => {
+  const out: any = {};
+  const res = { status: (s: number) => { out.status = s; return res; }, setHeader: () => res, send: (b: string) => { Object.assign(out, JSON.parse(b)); } };
+  await h({ method: 'POST', headers: { 'x-vercel-ip-country': 'IN' }, body }, res);
+  return out;
+};
+const [createOrder, verify, admin, titlecard] = (await Promise.all([import('../api/create-order'), import('../api/verify-payment'), import('../api/admin'), import('../api/titlecard')])).map(m => m.default);
+const { offerHash } = await import('../src/lib/offerHash');
+const get = (who: string | undefined, itemId: string) => call(createOrder, { action: 'download', itemId, idToken: who });
+const boss = (action: string, extra = {}, idToken = 'admin') => call(admin, { action, idToken, ...extra });
+
+// Admin only
+for (const a of ['links', 'save-links', 'give', 'take', 'lock-files', 'renew-files']) assert.equal((await boss(a, { go: true }, 'paid')).status, 401, a);
+
+// Check changes nothing; then lock
+let before = structuredClone(docs);
+let r = await boss('lock-files');
+assert.deepEqual([r.paidLinksStillPublic, r.peopleWithPaidItems, r.ofThoseWithoutAnyPayment, r.changed], [4, 2, 1, false]);
+assert.deepEqual(docs, before);
+docs['private/offerBuyers'] = { owns: { [await offerHash('sp@b.test')]: [KARUPPU] } };
+assert.equal((await boss('lock-files', { go: true })).status, 200);
+const pub = JSON.stringify(docs['store/data']);
+for (const s of ['leo', 'rj.zip', 'drive.test', 'yt.test']) assert.ok(!pub.includes(s), s);
+assert.ok(pub.includes(link('free')) && pub.includes('"hasFile":true') && pub.includes('keep'));
+const backup = Object.keys(docs).find(p => p.startsWith('private/storeBackup-'))!;
+assert.deepEqual(docs[backup].products, before['store/data'].products);
+
+// Who gets what
+assert.equal((await get('paid', LEO)).url, link('leo'));
+assert.equal((await get('gift', RJ)).url, link('rj'));
+assert.equal((await get('sp', KARUPPU)).url, 'https://drive.test/k');
+assert.equal((await get('nobody', 'free-1')).url, link('free'));
+for (const [who, id, status] of [['paid', RJ, 403], ['sp', LEO, 403], ['nobody', LEO, 403], [undefined, LEO, 401], ['fake', LEO, 401], ['paid', 'no-such', 404], ['paid', '', 400]] as const) {
+  const x = await get(who, id); assert.equal(x.status, status, `${who} ${id}`); assert.equal(x.url, undefined);
+}
+// Adding a product to your own library list opens nothing, not even after the owner locks again
+docs['users/thief'] = { purchases: [LEO, RJ, KARUPPU, 'course-1'], payments: [{ itemId: LEO }] };
+assert.equal((await get('thief', LEO)).status, 403);
+await boss('lock-files', { go: true });
+assert.equal((await get('thief', LEO)).status, 403);
+assert.equal((await get('paid', LEO)).url, link('leo'));
+const editPrice = async (who: string) => (await call(titlecard, { action: 'create-order', simple: true, card: 'leo', idToken: who, big: 'JANISH' })).amount;
+assert.ok(await editPrice('paid') < await editPrice('nobody'));
+assert.equal(await editPrice('thief'), await editPrice('nobody'));
+
+// A new payment opens the file, and the mail does not carry the link
+docs['users/buyer'] = { email: 'buyer@b.test', name: 'B' };
+const o = await call(createOrder, { itemId: LEO, uid: 'buyer' });
+assert.equal((await get('buyer', LEO)).status, 403);
+const sign = (id: string) => crypto.createHmac('sha256', 'test').update(`${id}|p1`).digest('hex');
+assert.notEqual((await call(verify, { orderId: o.orderId, paymentId: 'p1', signature: 'bad' })).status, 200);
+assert.equal((await get('buyer', LEO)).status, 403);
+assert.equal((await call(verify, { orderId: o.orderId, paymentId: 'p1', signature: sign(o.orderId) })).status, 200);
+assert.equal((await get('buyer', LEO)).url, link('leo'));
+assert.equal((await get('buyer', RJ)).status, 403);
+// Asked again (the answer got lost): still fine, recorded once, one mail
+const sent = mails.length;
+assert.equal((await call(verify, { orderId: o.orderId, paymentId: 'p1', signature: sign(o.orderId) })).status, 200);
+assert.equal(docs['users/buyer'].payments.length, 1); assert.equal(mails.length, sent);
+assert.ok(mails.length && !JSON.stringify(mails).includes('files.test'));
+
+// Admin gives and takes
+await boss('give', { uid: 'nobody', itemId: RJ });
+assert.equal((await get('nobody', RJ)).status, 200); assert.ok(docs['users/nobody'].purchases.includes(RJ));
+await boss('take', { uid: 'nobody', itemId: RJ });
+assert.equal((await get('nobody', RJ)).status, 403); assert.ok(!docs['users/nobody'].purchases.includes(RJ));
+await boss('give', { uid: 'nobody', itemId: 'bundle-titlecards-2027' });
+assert.equal((await get('nobody', LEO)).status, 200); assert.equal((await get('nobody', RJ)).status, 403);
+
+// New addresses: a failed copy keeps the old link, links stored elsewhere stay, old files are not touched
+copyWorks = false;
+r = await boss('renew-files', { go: true });
+assert.deepEqual([r.renewed, r.failed.length, r.storedElsewhere], [0, 2, 2]); assert.equal((await get('paid', LEO)).url, link('leo'));
+copyWorks = true;
+r = await boss('renew-files', { go: true });
+assert.deepEqual([r.renewed, r.failed.length], [2, 0]);
+const now = (await get('paid', LEO)).url;
+assert.match(now, /^https:\/\/files\.test\/files\/[0-9a-f]{32}\/leo\.zip$/);
+assert.equal((await get('sp', KARUPPU)).url, 'https://drive.test/k');
+assert.equal(docs['private/links'].oldKeys.length, 2); assert.ok(docs['private/links'].locked);
+assert.equal((await boss('save-links', { urls: { [LEO]: 'javascript:1' } })).status, 400);
+
+// The admin page never writes a paid link into the public data
+const { withLinks, withoutLinks } = await import('../src/lib/adminFiles');
+const shown = withLinks(docs['store/data'].products, docs['private/links']);
+assert.equal(shown[0].downloadUrl, now);
+const saved = withoutLinks(shown);
+assert.equal(saved.items[0].downloadUrl, ''); assert.equal(saved.items[0].hasFile, true); assert.equal(saved.urls[LEO], now);
+assert.equal(saved.items[3].downloadUrl, link('free'));
+assert.equal(withoutLinks(docs['store/data'].courses).items[0].accessUrl, '');
+assert.equal(withLinks(docs['store/data'].courses, docs['private/links'])[0].accessUrl, 'https://yt.test/c');
+// The lists every visitor gets: no paid link, no admin password; not kept by Vercel when the database fails
+const page = (await import('../api/item-page')).default;
+const list = async (kind: string) => {
+  const out: any = { h: {} };
+  const res: any = { status: (s: number) => { out.status = s; return res; }, setHeader: (k: string, v: string) => { out.h[k] = v; return res; }, send: (b: string) => { out.body = b; } };
+  await page({ query: { kind }, headers: {} }, res);
+  return out;
+};
+docs['portfolio/data'] = { portfolio: [{ id: 'c' }], adminPassword: 'secret-word' };
+const shop = await list('store'), work = await list('portfolio');
+assert.equal(shop.status, 200); assert.ok(JSON.parse(shop.body).data.products.length === 4 && !shop.body.includes('drive.test'));
+assert.match(shop.h['Cache-Control'], /s-maxage=60/);
+assert.ok(work.body.includes('"portfolio"') && !work.body.includes('secret-word'));
+delete docs['store/data'];
+const down = await list('store');
+assert.equal(down.status, 503); assert.equal(down.h['Cache-Control'], 'no-store');
+console.log('paid file tests passed');
+process.exit(0);
