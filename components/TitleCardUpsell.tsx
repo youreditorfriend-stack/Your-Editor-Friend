@@ -4,11 +4,13 @@ import { Link } from 'react-router-dom';
 import { OFFER_BUNDLE, titleCardOf } from '../src/config/titlecardPricing';
 import { useOfferOn } from './OfferTimer';
 import { usePricing } from '../src/lib/pricing';
+import { useOfferPrice } from '../src/lib/offerPrice';
 import { usePurchase } from '../src/lib/purchase';
 
 // On a title card's product page: have it edited, or take all four.
 export const TitleCardUpsell: React.FC<{ productId: string }> = ({ productId }) => {
   const { price } = usePricing();
+  const { price: offerPrice } = useOfferPrice();
   const { owns } = usePurchase();
   const offerOn = useOfferOn();
   const card = titleCardOf(productId);
@@ -24,7 +26,7 @@ export const TitleCardUpsell: React.FC<{ productId: string }> = ({ productId }) 
       </Link>
       {inOffer && (
         <Link to="/" className={`${row} border-white/10 bg-[#131313] hover:border-white/25`}>
-          <span><b className="block text-[15px] text-white">All {OFFER_BUNDLE.productIds.length} title cards for {price(OFFER_BUNDLE.price)}</b>
+          <span><b className="block text-[15px] text-white">All {OFFER_BUNDLE.productIds.length} title cards for {price(offerPrice)}</b>
             <span className="text-[13px] text-zinc-400">2027 offer, ends {OFFER_BUNDLE.endsText}. Scene, Leo, Karuppu and Madharasi.</span></span>
           <ArrowRight size={18} className="shrink-0 text-[#FF7A1A]" />
         </Link>

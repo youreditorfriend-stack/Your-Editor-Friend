@@ -9,6 +9,7 @@ import { useAuth } from '../src/lib/auth';
 import { usePageEnabled } from '../src/lib/store';
 import { useTitleCardOffer } from '../src/lib/titlecard';
 import { usePricing } from '../src/lib/pricing';
+import { useOfferPrice } from '../src/lib/offerPrice';
 import { OfferTimeLeft, useOfferOn } from './OfferTimer';
 import { OFFER_BUNDLE, PROJECT_FILE } from '../src/config/titlecardPricing';
 
@@ -98,6 +99,7 @@ export const Layout: React.FC = () => {
   // Title card launch offer: thin sale bar on top of every store page (admin → Edit orders → Settings)
   const { offer: tc, loaded: tcLoaded } = useTitleCardOffer();
   const { price: localPrice } = usePricing();
+  const { price: offerPrice } = useOfferPrice();
   const saleBar = !hiring && tcLoaded && tc.bar?.on && tc.open !== false;
   // No more slots/batches: {price} = the cheapest title card price, {left} is dropped.
   const barRaw = (tc.bar?.text || 'Title card offer')
@@ -176,7 +178,7 @@ export const Layout: React.FC = () => {
         {saleBar && offerOn ? (
           <Link to="/" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} className="flex items-center justify-center gap-2 bg-[#FF7A1A] text-black px-3 h-[34px] text-[12.5px] max-[350px]:text-[11px] font-bold">
             <span className="w-[7px] h-[7px] rounded-full bg-black shrink-0 animate-pulse" />
-            <span className="truncate">{OFFER_BUNDLE.productIds.length} title cards {localPrice(OFFER_BUNDLE.price)} · <span className="max-sm:hidden">ends in </span><OfferTimeLeft /><span className="sm:hidden"> left</span></span>
+            <span className="truncate">{OFFER_BUNDLE.productIds.length} title cards {localPrice(offerPrice)} · <span className="max-sm:hidden">ends in </span><OfferTimeLeft /><span className="sm:hidden"> left</span></span>
             <span className="shrink-0 bg-black text-[#FF7A1A] rounded-full px-2.5 py-0.5 text-[11.5px]">See offer</span>
           </Link>
         ) : saleBar && (

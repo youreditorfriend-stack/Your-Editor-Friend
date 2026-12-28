@@ -89,5 +89,31 @@ for (const c of TITLE_CARDS) {
   assert.equal((await edit(c.key)).amount, c.editPrice! * 100, c.key);
 }
 assert.equal((await edit('constructor')).status, 400);
+
+// Past buyers pay 50 less for the offer, only on the account that bought, and nothing sent by the page can fake it
+const { offerHash } = await import('../src/lib/offerHash');
+const signedIn = globalThis.fetch;
+const accounts: Record<string, any> = {
+  buyer: { localId: 'buyer', email: 'b@b.test', emailVerified: true }, sp: { localId: 'sp', email: 'Ra.Vi+x@gmail.com', emailVerified: true },
+  unverified: { localId: 'unverified', email: 'ravi@gmail.com', emailVerified: false }, other: { localId: 'other', email: 'o@b.test', emailVerified: true },
+};
+globalThis.fetch = (async (_: any, o: any) => { const a = accounts[JSON.parse(o.body).idToken]; return { ok: !!a, json: async () => ({ users: a ? [a] : [] }) }; }) as any;
+docs['users/buyer'] = { payments: [{ itemId: ids.rj }] };
+docs['users/sp'] = {}; docs['users/unverified'] = {};
+docs['users/other'] = { purchases: [ids.scene], payments: [{ itemId: 'course-1' }] };
+docs['private/offerBuyers'] = { hashes: [await offerHash('ravi@gmail.com')] };
+const full = OFFER_BUNDLE.price, less = full - 50;
+const shown = async (idToken?: string) => (await call(createOrder, { action: 'offer-price', idToken })).price;
+const charged = async (who: string, idToken?: string, itemId = OFFER_BUNDLE.id) => (await call(createOrder, { itemId, uid: who, idToken })).amount / 100;
+for (const [who, want] of [['buyer', less], ['sp', less], ['unverified', full], ['other', full]] as const) {
+  assert.equal(await shown(who), want, who);
+  assert.equal(await charged(who, who), want, who);
+}
+assert.equal(await shown(), full); assert.equal(await shown('fake'), full);
+assert.equal(await charged('buyer'), full);             // no proof of who it is
+assert.equal(await charged('buyer', 'fake'), full);
+assert.equal(await charged('other', 'buyer'), full);    // somebody else's sign-in
+assert.equal(await charged('buyer', 'buyer', ids.leo), 299); // only the offer is cheaper
+globalThis.fetch = signedIn;
 console.log('title card tests passed');
 process.exit(0);

@@ -3,6 +3,7 @@ import { addDoc, arrayUnion, collection, doc, updateDoc } from "firebase/firesto
 import type { User } from "firebase/auth";
 import { auth, db } from "../firebase";
 import { useAuth } from "./auth";
+import { OFFER_BUNDLE } from "../config/titlecardPricing";
 import { openWhatsApp } from "./lead";
 import { record } from "./behaviour";
 import { FIRST_BUYER_DISCOUNT_PERCENT, firstBuyerWindowRemainingMs, getFreeAssetsClaimId } from "./store";
@@ -174,7 +175,11 @@ export function usePurchase() {
       const orderRes = await fetch("/api/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ itemId: item.id, uid: u.uid, couponCode: couponCode || undefined }),
+        body: JSON.stringify({
+          itemId: item.id, uid: u.uid, couponCode: couponCode || undefined,
+          // Past buyers pay less for the 2027 offer: the server needs proof of who this is.
+          idToken: item.id === OFFER_BUNDLE.id ? await u.getIdToken() : undefined,
+        }),
       });
 
       const isJson = (orderRes.headers.get("content-type") || "").includes("application/json");

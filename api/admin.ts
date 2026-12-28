@@ -8,6 +8,8 @@
 //   action "visits" { days } → what the latest 1000 visitors did (saved by geo.ts).
 //   action "visits-backup" { key, since } → the same, oldest first, 300 at a time, for the daily copy on the
 //                        owner's computer. That script sends its own key too.
+//   action "offer-buyers" { hashes } → saves who bought a title card on SuperProfile, as hashes of the mail
+//                        addresses only. create-order.ts gives them the lower 2027 offer price. Without hashes: the count.
 //   action "sheet-sales" { key, days } → paid Razorpay sales for the owner's
 //                        Google Sheet (no customer details). Its script sends
 //                        its own key instead of an idToken.
@@ -164,6 +166,14 @@ export default async function handler(req: any, res: any) {
     if (action === "r2-usage") return json(res, 200, await r2Usage());
     if (action === "visits") return json(res, 200, await visits(Math.min(Math.max(Number(req.body.days) || 7, 1), 365)));
     if (action === "leads") return json(res, 200, await leads());
+    if (action === "offer-buyers") {
+      const { hashes } = req.body, ref = adminDb().doc("private/offerBuyers");
+      if (hashes === undefined) { const d = await ref.get(); return json(res, 200, { count: (d.exists && d.data()?.hashes?.length) || 0 }); }
+      if (!Array.isArray(hashes) || !hashes.length || hashes.length > 5000 || !hashes.every((h: any) => /^[0-9a-f]{64}$/.test(h))) return json(res, 400, { error: "Bad list" });
+      const list = [...new Set(hashes)];
+      await ref.set({ hashes: list, at: new Date().toISOString() });
+      return json(res, 200, { count: list.length });
+    }
     return json(res, 400, { error: "Unknown action" });
   } catch (e: any) {
     console.error("admin api failed:", e);

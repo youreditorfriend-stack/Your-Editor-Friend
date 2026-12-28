@@ -23,6 +23,7 @@ import { PromptKitEditor } from "./PromptKitEditor";
 import { AdminPayments, useProblemCount } from "./AdminPayments";
 import { AdminSupport } from "./AdminSupport";
 import { AdminLeads } from "./AdminLeads";
+import { AdminOfferBuyers } from "./AdminOfferBuyers";
 import { AdminVisitors } from "./AdminVisitors";
 import { ownerBrowser } from "../lib/behaviour";
 import { AdminReviews } from "./AdminReviews";
@@ -1137,7 +1138,7 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
                 <AdminPayments onOpenSupport={(em) => { setSupportEmail(em); setActiveTab("support"); }} />
               )}
               {activeTab === "visitors" && <AdminVisitors />}
-              {activeTab === "leads" && <AdminLeads />}
+              {activeTab === "leads" && <><AdminLeads /><AdminOfferBuyers /></>}
               {activeTab === "support" && <AdminSupport initialEmail={supportEmail} />}
               {activeTab === "reviews" && <AdminReviews />}
 

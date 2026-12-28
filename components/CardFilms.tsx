@@ -3,6 +3,7 @@ import { ArrowRight, Play } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { OFFER_BUNDLE, TITLE_CARDS } from '../src/config/titlecardPricing';
 import { usePricing } from '../src/lib/pricing';
+import { useOfferPrice } from '../src/lib/offerPrice';
 import { usePurchase } from '../src/lib/purchase';
 import { record } from '../src/lib/behaviour';
 import type { StoreData } from '../src/lib/store';
@@ -17,6 +18,7 @@ export const CardFilms: React.FC<{ store: StoreData | null; offerOn: boolean }> 
   const video = useRef<HTMLVideoElement>(null);
   const { buy, paying, owns } = usePurchase();
   const { price } = usePricing();
+  const { price: offerPrice } = useOfferPrice();
   const card = cards.find(c => c.key === key) || cards[0];
   if (!card) return null;
   const product = store?.products.find(p => p.id === card.productId);
@@ -46,7 +48,7 @@ export const CardFilms: React.FC<{ store: StoreData | null; offerOn: boolean }> 
       <div className="grid sm:grid-cols-2 gap-2 mt-3 md:max-w-[640px]">
         {item && (owns(item.id)
           ? <Link to="/my-library" className={`${btn} bg-white text-black`}>In your library</Link>
-          : <button onClick={() => buy(item)} disabled={paying === item.id} className={`${btn} bg-white text-black hover:bg-zinc-200 disabled:opacity-60`}>{paying === item.id ? 'Opening…' : all ? `Get all 4 for ${price(OFFER_BUNDLE.price)}` : `Get ${card.name} for ${price(product!.price)}`}</button>)}
+          : <button onClick={() => buy(item)} disabled={paying === item.id} className={`${btn} bg-white text-black hover:bg-zinc-200 disabled:opacity-60`}>{paying === item.id ? 'Opening…' : all ? `Get all 4 for ${price(offerPrice)}` : `Get ${card.name} for ${price(product!.price)}`}</button>)}
         <Link to={`/titlecard?card=${card.key}`} className={`${btn} border border-white/15 hover:border-white/40`}>Edit it for me{card.editPrice ? ` · ₹${card.editPrice}` : ''} <ArrowRight size={16} /></Link>
       </div>
     </section>

@@ -3,6 +3,7 @@
 // server-side from Firestore, so a tampered client can't buy at a lower price.
 // NOTE: self-contained — Vercel functions can't resolve extensionless
 // relative TS imports at runtime, so helpers are inlined in each api file.
+import crypto from "crypto";
 import Razorpay from "razorpay";
 import { cert, getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
@@ -137,6 +138,41 @@ const OFFER_BUNDLE = {
   get enabled() { return Date.now() <= new Date("2027-01-03T23:59:59+05:30").getTime() + 5 * 60_000; },
 };
 
+// The offer costs less for people who bought a title card before, here or on SuperProfile.
+const BUYER_OFF = 50;
+const TITLE_CARD_IDS = [...OFFER_BUNDLE.productIds, "product-1784318689091"]; // + RJ Balaji
+const FIREBASE_API_KEY = "AIzaSyBqgmzrNelS701uQ1ngLvcoatUkcBuiRic"; // public web key
+
+// KEEP IN SYNC with src/lib/offerHash.ts. Gmail ignores dots and +tags, so one person stays one person.
+function buyerHash(email: string) {
+  let [name, host = ""] = email.trim().toLowerCase().split("@");
+  if (host === "googlemail.com") host = "gmail.com";
+  if (host === "gmail.com") name = name.split("+")[0].replace(/\./g, "");
+  return crypto.createHash("sha256").update(`${name}@${host}`).digest("hex");
+}
+
+// Who is asking is proven by the Google sign-in token, never by a uid or mail address the page sends.
+// `purchases` can be changed by the visitor, so it proves nothing: `payments` is what verify-payment writes.
+async function buyerOff(idToken: unknown, uid?: string): Promise<number> {
+  if (typeof idToken !== "string" || !idToken) return 0;
+  try {
+    const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${FIREBASE_API_KEY}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ idToken }),
+    });
+    const user = r.ok ? (await r.json())?.users?.[0] : null;
+    if (!user?.localId || (uid && uid !== user.localId)) return 0;
+    const me = await adminDb().doc(`users/${user.localId}`).get();
+    const paid = (me.exists ? me.data()?.payments || [] : []) as any[];
+    if (paid.some(p => TITLE_CARD_IDS.includes(p?.itemId))) return BUYER_OFF;
+    if (!user.email || !user.emailVerified) return 0;
+    const list = await adminDb().doc("private/offerBuyers").get();
+    return list.exists && (list.data()?.hashes || []).includes(buyerHash(user.email)) ? BUYER_OFF : 0;
+  } catch (e) {
+    console.error("buyer check failed:", e);
+    return 0;
+  }
+}
+
 async function loadStore(itemId: string) {
   const [snap, tc] = await Promise.all([
     adminDb().doc("store/data").get(),
@@ -209,7 +245,9 @@ export default async function handler(req: any, res: any) {
   if (!keyId || !keySecret) return json(res, 503, { error: "Razorpay not configured" });
 
   try {
-    const { itemId, uid, couponCode } = req.body || {};
+    const { itemId, uid, couponCode, idToken, action } = req.body || {};
+    // What this visitor would pay for the offer, for the page to show.
+    if (action === "offer-price") return json(res, 200, { price: OFFER_BUNDLE.price - (await buyerOff(idToken)) });
     if (!itemId || !uid) return json(res, 400, { error: "itemId and uid are required" });
 
     const now = new Date();
@@ -237,7 +275,10 @@ export default async function handler(req: any, res: any) {
       : 0;
 
     const usedFirstBuyer = firstBuyerRupees > couponRupees;
-    const discountRupees = Math.max(couponRupees, firstBuyerRupees);
+    // Discounts are not added up: the biggest one counts.
+    const buyerRupees = itemId === OFFER_BUNDLE.id ? await buyerOff(idToken, uid) : 0;
+    const usedBuyer = buyerRupees > Math.max(couponRupees, firstBuyerRupees);
+    const discountRupees = Math.max(couponRupees, firstBuyerRupees, buyerRupees);
     const finalPrice = Math.max(0, item.price - discountRupees);
     if (finalPrice <= 0) return json(res, 400, { error: "Coupon reduces the price to zero — grant this manually instead" });
 
@@ -261,8 +302,9 @@ export default async function handler(req: any, res: any) {
         itemName: item.name,
         // When the first-buyer discount wins, the coupon wasn't consumed —
         // leave it out of the notes so verify-payment doesn't bump its uses.
-        couponCode: !usedFirstBuyer && check.coupon ? (check.coupon.code || "").toUpperCase() : "",
-        firstBuyerDiscount: usedFirstBuyer ? `${FIRST_BUYER_DISCOUNT_PERCENT}%` : "",
+        couponCode: !usedFirstBuyer && !usedBuyer && check.coupon ? (check.coupon.code || "").toUpperCase() : "",
+        buyerDiscount: usedBuyer ? `₹${buyerRupees}` : "",
+        firstBuyerDiscount: usedFirstBuyer && !usedBuyer ? `${FIRST_BUYER_DISCOUNT_PERCENT}%` : "",
       },
     });
 
@@ -273,9 +315,9 @@ export default async function handler(req: any, res: any) {
       currency: order.currency,
       keyId,
       itemName: item.name,
-      couponCode: !usedFirstBuyer && check.coupon ? (check.coupon.code || "").toUpperCase() : null,
+      couponCode: !usedFirstBuyer && !usedBuyer && check.coupon ? (check.coupon.code || "").toUpperCase() : null,
       discount: discountRupees,
-      firstBuyerDiscount: usedFirstBuyer,
+      firstBuyerDiscount: usedFirstBuyer && !usedBuyer,
     });
   } catch (e: any) {
     console.error("create-order failed:", e);

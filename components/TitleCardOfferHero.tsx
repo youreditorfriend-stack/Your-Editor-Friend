@@ -6,6 +6,7 @@ import { OfferTimer } from './OfferTimer';
 import { OfferMotion } from './OfferMotion';
 import { canHear, isOff, loadSound, setOff, unlock } from './offerSound';
 import { usePricing } from '../src/lib/pricing';
+import { fromMail, useOfferPrice } from '../src/lib/offerPrice';
 import { usePurchase, useResumeIntent } from '../src/lib/purchase';
 import { bundleProducts, bundleValue, StoreData } from '../src/lib/store';
 
@@ -18,6 +19,17 @@ const Clock = () => (
   </div>
 );
 const Gone = ({ className = '' }) => <p className={`font-bold ${className}`}>After {OFFER_BUNDLE.endsText} this offer will not come back.</p>;
+
+// Only for people who bought a title card before, after the server has checked their account.
+const ForBuyers = () => {
+  const { price } = usePricing();
+  const { off, checked, signedIn } = useOfferPrice();
+  const text = off > 0 ? `${price(off)} off for you, because you bought from me before.`
+    : !fromMail() ? ''
+    : !signedIn ? 'Sign in with the mail ID I wrote to. Your lower price shows after that.'
+    : checked ? 'No buyer discount on this mail ID. Sign in with the mail ID I wrote to.' : '';
+  return text ? <p className="rounded-xl bg-[#FF7A1A] text-black font-bold text-[14px] sm:text-[15px] leading-[1.3] px-3.5 py-2 mb-2">{text}</p> : null;
+};
 
 const Buy: React.FC<{ store: StoreData | null; className: string }> = ({ store, className }) => {
   const { owns, buy, paying } = usePurchase();
@@ -63,6 +75,7 @@ const SoundButton: React.FC<{ replay: () => void }> = ({ replay }) => {
 // The 2027 offer that opens the home page: the boxes add up, burst, and one price is left.
 export const TitleCardOfferHero: React.FC<{ store: StoreData | null }> = ({ store }) => {
   const { price } = usePricing();
+  const { price: mine } = useOfferPrice();
   useResumeIntent(store ? OFFER_BUNDLE : null);
   const cards = OFFER_BUNDLE.productIds.map(id => titleCardOf(id)!), each = OFFER_BUNDLE.each;
   const [round, setRound] = useState(0);
@@ -81,7 +94,8 @@ export const TitleCardOfferHero: React.FC<{ store: StoreData | null }> = ({ stor
 
       <div className="max-w-[600px] mx-auto w-full lg:relative">
         <div className="absolute right-0 top-4 md:top-10 lg:top-0 z-[61]"><SoundButton replay={replay} /></div>
-        <OfferMotion key={round} cards={cards.map(c => ({ key: c.key, name: c.name }))} prices={each.map(p => price(p))} sums={each.map((_, i) => price(each.slice(0, i + 1).reduce((a, b) => a + b, 0)))} offer={price(OFFER_BUNDLE.price)}>
+        <OfferMotion key={round} cards={cards.map(c => ({ key: c.key, name: c.name }))} prices={each.map(p => price(p))} sums={each.map((_, i) => price(each.slice(0, i + 1).reduce((a, b) => a + b, 0)))} offer={price(mine)}>
+          <ForBuyers />
           <Clock />
           <Buy store={store} className="bg-white text-black hover:bg-zinc-100" />
         </OfferMotion>
@@ -98,6 +112,7 @@ export const TitleCardOfferHero: React.FC<{ store: StoreData | null }> = ({ stor
 // The same offer again, further down the page, for those who scrolled past it.
 export const OfferBuyAgain: React.FC<{ store: StoreData | null }> = ({ store }) => {
   const { price } = usePricing();
+  const { price: mine } = useOfferPrice();
   const items = bundleProducts(store, OFFER_BUNDLE);
   if (!items.length) return null;
   return (
@@ -105,7 +120,7 @@ export const OfferBuyAgain: React.FC<{ store: StoreData | null }> = ({ store }) 
       <div>
         <h2 className="text-[20px] md:text-[28px] font-extrabold tracking-tight leading-[1.1]">Have After Effects? Take all {COUNT}.</h2>
         <p className="flex items-end gap-3 mt-2 font-extrabold tracking-[-0.05em]">
-          <span className="text-[64px] md:text-[96px] leading-[.85]">{price(OFFER_BUNDLE.price)}</span>
+          <span className="text-[64px] md:text-[96px] leading-[.85]">{price(mine)}</span>
           <s className="text-[24px] md:text-[34px] leading-none decoration-[3px]">{price(bundleValue(items))}</s>
         </p>
         <p className="text-[14px] md:text-[16px] font-semibold mt-2.5">Scene, Leo, Karuppu, Madharasi.</p>
