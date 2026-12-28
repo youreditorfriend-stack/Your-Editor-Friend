@@ -110,6 +110,31 @@ assert.equal((await call(verify, { orderId: o.orderId, paymentId: 'p1', signatur
 assert.equal(docs['users/buyer'].payments.length, 1); assert.equal(mails.length, sent);
 assert.ok(mails.length && !JSON.stringify(mails).includes('files.test'));
 
+// The offer in numbers
+const { offerReport } = await import('../api/admin');
+const visit = (who: string, from: string, last: string, ...steps: any[]) => ({ who, from, last, parts: [JSON.stringify([0, steps])] });
+const see = [1, 'see', 'offer'], press = [2, 'press', 'Get all 4 title cards'], OFFER = 'bundle-titlecards-2027';
+const order = (user: string, t: number, amount: number, ...items: any[]) => ({ created_at: t, amount, notes: { uid: user, itemId: OFFER }, payments: { items } });
+const t0 = Date.parse('2026-12-27T19:00:00Z') / 1000; // already the 28th in India
+const rep = offerReport([
+  visit('a', 'instagram.com', '2026-12-27T10:00:00Z', see), visit('a', 'instagram.com', '2026-12-28T10:00:00Z', see, press),
+  visit('b', 'direct', '2026-12-28T10:00:00Z', see), visit('c', 'direct', '2026-12-28T10:00:00Z', [1, 'page', '/hire']),
+  visit('d', 'direct', '2026-12-28T10:00:00Z', [3, 'buy_started', '4 title cards, 2027 offer']), { who: 'e', last: '2026-12-28T10:00:00Z', parts: ['broken'] },
+], [
+  order('u1', t0, 29900, { status: 'failed', error_description: 'Bank down', created_at: t0, amount: 29900 }),
+  order('u1', t0 + 60, 29900, { status: 'captured', amount: 29900, created_at: t0 + 90 }), order('u1', t0 + 600, 29900),
+  order('u2', t0, 24900), order('u3', t0, 29900, { status: 'failed', error_description: 'Declined', created_at: t0, amount: 29900 }),
+  order('u4', t0, 24900, { status: 'refunded', amount: 24900, amount_refunded: 24900, created_at: t0 }),
+  order('boss', t0, 100, { status: 'captured', amount: 100, created_at: t0 }), { ...order('u5', t0, 5), notes: { uid: 'u5', itemId: LEO } },
+], { u1: { name: 'One', email: '1@b.test' }, boss: { name: '', email: 'youreditorfriend@gmail.com' } });
+assert.deepEqual([rep.came, rep.saw, rep.pressed, rep.ordered, rep.paid, rep.left, rep.income, rep.refunded], [5, 3, 2, 4, 2, 2, 299, 249]);
+assert.deepEqual(rep.from, [['direct', 2, 1], ['instagram.com', 1, 1]]);
+assert.deepEqual(rep.days, [['2026-12-28', 3, 4, 2], ['2026-12-27', 1, 0, 0]]);
+const one = rep.people.find(p => p.uid === 'u1');
+assert.deepEqual([one.state, one.tries, one.name, one.reason], ['paid', 3, 'One', '']);
+assert.deepEqual(['u2', 'u3'].map(u => rep.people.find(p => p.uid === u).state), ['left', 'failed']);
+assert.equal((await boss('offer-report', {}, 'paid')).status, 401);
+
 // Admin gives and takes
 await boss('give', { uid: 'nobody', itemId: RJ });
 assert.equal((await get('nobody', RJ)).status, 200); assert.ok(docs['users/nobody'].purchases.includes(RJ));

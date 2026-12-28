@@ -35,6 +35,7 @@ import { AdminCustomers } from "./AdminCustomers";
 import { AdminEmail } from "./AdminEmail";
 import { AdminSiteMap } from "./AdminSiteMap";
 import { AdminStorage } from "./AdminStorage";
+import { AdminOffer } from "./AdminOffer";
 import { AdminFileLock } from "./AdminFileLock";
 import { AdminTitleCard, useTitleCardOrders } from "./AdminTitleCard";
 import { CreditCard as CreditCardIcon, LifeBuoy, Star as StarIcon, Mail, HardDrive } from "lucide-react";
@@ -85,7 +86,7 @@ import {
 } from "lucide-react";
 
 // Types
-type TabType = "visitors" | "leads" | "titlecard" | "overview" | "products" | "bundles" | "payments" | "support" | "reviews" | "email" | "storage" | "courses" | "projects" | "pages" | "comments" | "users" | "coupons" | "quote" | "settings";
+type TabType = "offer" | "visitors" | "leads" | "titlecard" | "overview" | "products" | "bundles" | "payments" | "support" | "reviews" | "email" | "storage" | "courses" | "projects" | "pages" | "comments" | "users" | "coupons" | "quote" | "settings";
 
 interface ActiveWorkspace {
   id: string;
@@ -118,6 +119,7 @@ const NAV_GROUPS = [
   {
     title: "Sell",
     items: [
+      { id: "offer", label: "2027 offer", icon: <Tag size={17} /> },
       { id: "titlecard", label: "Edit orders 🎬", icon: <Flame size={17} /> },
       { id: "overview", label: "Dashboard", icon: <LayoutDashboard size={17} /> },
       { id: "products", label: "Products", icon: <FolderEdit size={17} /> },
@@ -1141,6 +1143,7 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
               {activeTab === "payments" && (
                 <AdminPayments onOpenSupport={(em) => { setSupportEmail(em); setActiveTab("support"); }} />
               )}
+              {activeTab === "offer" && <AdminOffer />}
               {activeTab === "visitors" && <AdminVisitors />}
               {activeTab === "leads" && <><AdminLeads /><AdminOfferBuyers /></>}
               {activeTab === "support" && <AdminSupport initialEmail={supportEmail} />}
