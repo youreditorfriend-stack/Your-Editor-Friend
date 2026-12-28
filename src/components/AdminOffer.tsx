@@ -46,7 +46,7 @@ function Numbers({ load: get, title, note, saw, sawNote, free, extra }: Words & 
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight">{title}</h1>
-          <p className="text-sm text-zinc-400 mt-1">{note} Your own visits and orders are not counted.</p>
+          <p className="text-sm text-zinc-400 mt-1">{note} your own visits and orders are not counted.</p>
         </div>
         <Button onClick={() => setRound(n => n + 1)}><RefreshCw size={15} /> Refresh</Button>
       </div>
@@ -114,7 +114,7 @@ function Numbers({ load: get, title, note, saw, sawNote, free, extra }: Words & 
 
 const loadOffer = () => adminApi("offer-report");
 export const AdminOffer = () => (
-  <Numbers load={loadOffer} title="2027 offer" note={`${OFFER_BUNDLE.productIds.length} title cards. Ends ${OFFER_BUNDLE.endsText}.`} saw="Saw the offer" sawNote="it was on their screen" />
+  <Numbers load={loadOffer} title="2027 offer" note={`${OFFER_BUNDLE.productIds.length} title cards. Ends ${OFFER_BUNDLE.endsText}. Here,`} saw="Saw the offer" sawNote="it was on their screen" />
 );
 
 /** The Sales tab of one product or course. */
@@ -125,7 +125,7 @@ export function ItemNumbers({ id, name, price }: { id: string; name: string; pri
   useEffect(() => { loadAnalytics(id).then(setEver); }, [id]);
   return (
     <Numbers load={load} title={name} free={price === 0} saw="Opened its page" sawNote="this product's own page"
-      note={ever ? `Since the start its page was opened ${ever.views.toLocaleString("en-IN")} times by ${ever.uniqueViewers.toLocaleString("en-IN")} people.` : ""}
+      note={ever ? `Since the start its page was opened ${ever.views.toLocaleString("en-IN")} times by ${ever.uniqueViewers.toLocaleString("en-IN")} people, you included. Below,` : "Here,"}
       extra={<div className="flex gap-2" role="group" aria-label="Time">
         {([[1, "Today"], [7, "7 days"], [30, "30 days"], [90, "90 days"]] as const).map(([d, label]) => <button key={d} onClick={() => setDays(d)} aria-pressed={days === d} className={`h-11 px-3.5 rounded-xl text-sm font-semibold border ${days === d ? "bg-white text-black border-white" : "border-white/15 text-zinc-300"}`}>{label}</button>)}
       </div>} />
