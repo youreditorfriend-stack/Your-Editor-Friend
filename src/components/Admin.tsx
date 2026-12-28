@@ -16,7 +16,6 @@ import { CSS } from "@dnd-kit/utilities";
 import { ImageField } from "./ImageField";
 import { FileField } from "./FileField";
 import { PortfolioBulkAdd } from "./PortfolioBulkAdd";
-import { StudioAnalytics } from "./StudioAnalytics";
 import { StudioComments } from "./StudioComments";
 import { AdminPagesPanel, AdminProductsPanel, AdminCoursesPanel, AdminUsersPanel, AdminCouponsPanel, AdminBundlesPanel } from "./AdminStore";
 import { PromptKitEditor } from "./PromptKitEditor";
@@ -35,7 +34,7 @@ import { AdminCustomers } from "./AdminCustomers";
 import { AdminEmail } from "./AdminEmail";
 import { AdminSiteMap } from "./AdminSiteMap";
 import { AdminStorage } from "./AdminStorage";
-import { AdminOffer } from "./AdminOffer";
+import { AdminOffer, ItemNumbers } from "./AdminOffer";
 import { AdminFileLock } from "./AdminFileLock";
 import { AdminTitleCard, useTitleCardOrders } from "./AdminTitleCard";
 import { CreditCard as CreditCardIcon, LifeBuoy, Star as StarIcon, Mail, HardDrive } from "lucide-react";
@@ -718,12 +717,7 @@ export default function Admin({ onLogout }: { onLogout?: () => void }) {
 
               {/* Workspace Tab Render: Analytics Insights */}
               {activeWorkspace.workspaceTab === "analytics" && (
-                <StudioAnalytics
-                  itemId={activeWorkspace.id}
-                  itemTitle={activeWorkspace.item.name || activeWorkspace.item.title}
-                  isFree={activeWorkspace.item.price === 0}
-                  itemPrice={activeWorkspace.item.price}
-                />
+                <ItemNumbers id={activeWorkspace.id} name={activeWorkspace.item.name || activeWorkspace.item.title || "Untitled"} price={activeWorkspace.item.price} />
               )}
 
               {/* Workspace Tab Render: Threaded Q&A Moderation */}

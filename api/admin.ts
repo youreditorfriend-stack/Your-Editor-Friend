@@ -17,6 +17,7 @@
 //                        Without go it only counts.
 //   action "renew-files" { go } → copies paid files to new addresses. The old files stay.
 //   action "offer-report" → the 2027 offer: who came, saw it, pressed buy, started an order, paid.
+//   action "item-report" { itemId, days } → the same numbers for one product or course.
 //   action "sheet-sales" { key, days } → paid Razorpay sales for the owner's
 //                        Google Sheet (no customer details). Its script sends
 //                        its own key instead of an idToken.
@@ -148,18 +149,38 @@ async function leads() {
   return { leads: snap.docs.map(d => d.data()) };
 }
 
-const OFFER_ID = "bundle-titlecards-2027", OFFER_START = "2026-12-27T00:00:00+05:30", MOST_VISITS = 5000;
+const OFFER_ID = "bundle-titlecards-2027", OFFER_START = "2026-12-27", MOST_VISITS = 5000;
 const indiaDay = (at: string | number) => new Date(new Date(at).getTime() + 5.5 * 3600_000).toISOString().slice(0, 10);
 
 // Exported for the test. People are counted once: by browser for visits, by Google account for orders.
-export function offerReport(visits: any[], orders: any[], users: Record<string, { name: string; email: string }>) {
+type Look = (what: string, detail: string, page: string) => boolean;
+export const OFFER_LOOK = {
+  id: OFFER_ID,
+  saw: ((what, d) => what === "see" && d === "offer") as Look,
+  buy: ((what, d) => (what === "press" && /^Get all \d/.test(d)) || (/^buy_/.test(what) && /2027 offer/.test(d))) as Look,
+};
+export const itemLook = (id: string, name: string) => {
+  // The recorder shortens and cleans names the same way (src/lib/behaviour.ts).
+  const same = name.replace(/\s+/g, " ").trim().slice(0, 100), mine = (page: string) => page === `/products/${id}` || page === `/courses/${id}`;
+  return {
+    id,
+    saw: ((what, d) => what === "page" && mine(d)) as Look,
+    buy: ((what, d, page) => (what === "press" && mine(page) && /^(login (to (buy|get free)|&)|get it (now|free))/i.test(d)) || (/^buy_/.test(what) && !!same && d === same)) as Look,
+  };
+};
+
+export function offerReport(visits: any[], orders: any[], users: Record<string, { name: string; email: string }>, of = OFFER_LOOK) {
   const came = new Set<string>(), saw = new Set<string>(), pressed = new Set<string>();
   const from = new Map<string, [Set<string>, Set<string>]>(), days = new Map<string, [Set<string>, Set<string>, Set<string>]>();
   const day = (d: string) => { if (!days.has(d)) days.set(d, [new Set(), new Set(), new Set()]); return days.get(d)!; };
   for (const v of visits) {
     const steps = (v.parts || []).flatMap((p: string) => { try { return JSON.parse(p)[1]; } catch { return []; } });
-    const buy = steps.some(([, what, d]: any) => (what === "press" && /^Get all \d/.test(d)) || (/^buy_/.test(what) && /2027 offer/.test(d)));
-    const look = buy || steps.some(([, what, d]: any) => what === "see" && d === "offer");
+    let page = "", buy = false, look = false;
+    for (const [, what, d] of steps) {
+      if (what === "page") page = d;
+      if (of.buy(what, String(d), page)) buy = look = true;
+      else if (of.saw(what, String(d), page)) look = true;
+    }
     came.add(v.who);
     if (!look) continue;
     const place = v.from || "unknown";
@@ -171,7 +192,7 @@ export function offerReport(visits: any[], orders: any[], users: Record<string, 
   let income = 0, refunded = 0;
   for (const o of [...orders].sort((a, b) => a.created_at - b.created_at)) {
     const uid = o.notes?.uid, user = users[uid];
-    if (o.notes?.itemId !== OFFER_ID || !uid || ADMIN_EMAILS.includes((user?.email || "").toLowerCase())) continue;
+    if (o.notes?.itemId !== of.id || !uid || ADMIN_EMAILS.includes((user?.email || "").toLowerCase())) continue;
     const pays = o.payments?.items || [], good = pays.find((p: any) => p.status === "captured" || p.status === "refunded");
     const bad = pays.filter((p: any) => p.status === "failed").pop(), at = new Date((good || o).created_at * 1000).toISOString();
     const old = people.get(uid);
@@ -196,35 +217,68 @@ export function offerReport(visits: any[], orders: any[], users: Record<string, 
   };
 }
 
-// Kept for a minute, so pressing Refresh again and again does not read every visit each time.
-let lastReport: { at: number; body: any } | null = null;
-async function loadOfferReport() {
-  if (lastReport && Date.now() - lastReport.at < 60_000) return lastReport.body;
+// Visits and orders since a day. Kept for a minute, so looking at many products does not read every visit each time.
+const lastRead = new Map<string, { at: number; data: Promise<{ visits: any[]; orders: any[]; capped: boolean }> }>();
+function readSince(day: string) {
+  const old = lastRead.get(day);
+  if (old && Date.now() - old.at < 60_000) return old.data;
   const { RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET } = process.env;
   if (!RAZORPAY_KEY_ID || !RAZORPAY_KEY_SECRET) throw new Error("Razorpay not configured");
   const auth = "Basic " + Buffer.from(`${RAZORPAY_KEY_ID}:${RAZORPAY_KEY_SECRET}`).toString("base64");
-  const start = new Date(OFFER_START), db = adminDb();
+  const start = new Date(`${day}T00:00:00+05:30`);
   const readOrders = async () => {
     const all: any[] = [];
     for (let skip = 0; ; skip += 100) {
       const r = await fetch(`https://api.razorpay.com/v1/orders?count=100&skip=${skip}&from=${start.getTime() / 1000}&expand[]=payments`, { headers: { Authorization: auth } });
       if (!r.ok) throw new Error(`Razorpay orders failed (${r.status})`);
       const page = (await r.json()).items || [];
-      all.push(...page.filter((o: any) => o.notes?.itemId === OFFER_ID));
+      all.push(...page.filter((o: any) => o.notes?.itemId));
       if (page.length < 100) return all;
     }
   };
-  const [snap, orders] = await Promise.all([
-    db.collection("visits").where("last", ">=", start.toISOString()).orderBy("last", "desc").limit(MOST_VISITS).get(), readOrders(),
-  ]);
+  const data = Promise.all([
+    adminDb().collection("visits").where("last", ">=", start.toISOString()).orderBy("last", "desc").limit(MOST_VISITS).get(), readOrders(),
+  ]).then(([snap, orders]) => ({ visits: snap.docs.map((d: any) => d.data()), orders, capped: snap.size === MOST_VISITS }));
+  lastRead.set(day, { at: Date.now(), data });
+  data.catch(() => lastRead.delete(day));
+  return data;
+}
+
+async function namesOf(orders: any[]) {
   const users: Record<string, any> = {};
   await Promise.all([...new Set(orders.map(o => o.notes.uid))].filter(isId).map(async uid => {
-    const u = (await db.doc(`users/${uid}`).get()).data() as any;
+    const u = (await adminDb().doc(`users/${uid}`).get()).data() as any;
     users[uid] = { name: u?.name || "", email: u?.email || "" };
   }));
-  const body = { ...offerReport(snap.docs.map((d: any) => d.data()), orders, users), capped: snap.size === MOST_VISITS };
-  lastReport = { at: Date.now(), body };
-  return body;
+  return users;
+}
+
+async function loadOfferReport() {
+  const { visits, orders, capped } = await readSince(OFFER_START);
+  const mine = orders.filter(o => o.notes.itemId === OFFER_ID);
+  return { ...offerReport(visits, mine, await namesOf(mine)), capped };
+}
+
+async function itemReport(itemId: string, days: number) {
+  const db = adminDb(), since = indiaDay(Date.now() - (days - 1) * 86400_000);
+  const [{ visits, orders, capped }, storeSnap] = await Promise.all([readSince(since), db.doc("store/data").get()]);
+  const store = (storeSnap.data() || {}) as any;
+  const item = [...(store.products || []), ...(store.courses || [])].find((x: any) => x.id === itemId);
+  if (!item) throw new Error("No such product");
+  let mine = orders.filter(o => o.notes.itemId === itemId);
+  if (item.price === 0) {
+    // Free things have no Razorpay order: the page notes each claim.
+    const claims = await db.collection("checkoutEvents").where("itemId", "==", itemId).get();
+    mine = claims.docs.map((d: any) => d.data()).filter((e: any) => e.stage === "free_claimed" && indiaDay(e.at) >= since).map((e: any) => {
+      const created_at = Date.parse(e.at) / 1000;
+      return { created_at, amount: 0, notes: { itemId, uid: e.uid }, payments: { items: [{ status: "captured", amount: 0, created_at }] } };
+    });
+  }
+  const holding = new Set([...(store.bundles || []), { id: OFFER_ID, productIds: TITLE_CARD_IDS.slice(0, 4) }].filter((b: any) => b.productIds?.includes(itemId)).map((b: any) => b.id));
+  const packs = orders.filter(o => holding.has(o.notes.itemId));
+  const users = await namesOf([...mine, ...packs]);
+  const inBundles = new Set(packs.filter(o => o.payments?.items?.some((p: any) => p.status === "captured") && !ADMIN_EMAILS.includes((users[o.notes.uid]?.email || "").toLowerCase())).map(o => o.notes.uid)).size;
+  return { ...offerReport(visits, mine, users, itemLook(itemId, item.name || item.title || "")), capped, inBundles };
 }
 
 const isUrl = (u: any) => typeof u === "string" && u.length < 2000 && /^https?:\/\//.test(u);
@@ -342,6 +396,10 @@ export default async function handler(req: any, res: any) {
     if (action === "visits") return json(res, 200, await visits(Math.min(Math.max(Number(req.body.days) || 7, 1), 365)));
     if (action === "leads") return json(res, 200, await leads());
     if (action === "offer-report") return json(res, 200, await loadOfferReport());
+    if (action === "item-report") {
+      if (!isId(req.body.itemId)) return json(res, 400, { error: "Bad product" });
+      return json(res, 200, await itemReport(req.body.itemId, Math.min(Math.max(Math.round(Number(req.body.days)) || 30, 1), 90)));
+    }
     if (action === "links") return json(res, 200, await links());
     if (action === "save-links") {
       const { urls } = req.body, rows = urls && typeof urls === "object" ? Object.entries(urls) : [];

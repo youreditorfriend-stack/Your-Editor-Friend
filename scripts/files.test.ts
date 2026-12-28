@@ -135,6 +135,36 @@ assert.deepEqual([one.state, one.tries, one.name, one.reason], ['paid', 3, 'One'
 assert.deepEqual(['u2', 'u3'].map(u => rep.people.find(p => p.uid === u).state), ['left', 'failed']);
 assert.equal((await boss('offer-report', {}, 'paid')).status, 401);
 
+// One product in numbers: its own page, its own buttons, its own orders
+const { itemLook } = await import('../api/admin');
+const leoLook = itemLook(LEO, 'Leo  Title Card');
+const lr = offerReport([
+  visit('a', 'direct', '2026-12-28T10:00:00Z', [0, 'page', `/products/${LEO}`], [4, 'press', 'Login to buy']),
+  visit('b', 'direct', '2026-12-28T10:00:00Z', [0, 'page', `/products/${LEO}`], [2, 'press', 'My Library']),
+  visit('c', 'direct', '2026-12-28T10:00:00Z', [0, 'page', `/products/${RJ}`], [2, 'press', 'Login to buy']),
+  visit('d', 'direct', '2026-12-28T10:00:00Z', [0, 'page', '/'], [2, 'buy_started', 'Leo Title Card']),
+], [{ ...order('u5', t0, 29900, { status: 'captured', amount: 29900, created_at: t0 }), notes: { uid: 'u5', itemId: LEO } }, order('u6', t0, 1)], {}, leoLook);
+assert.deepEqual([lr.came, lr.saw, lr.pressed, lr.ordered, lr.paid, lr.income], [4, 3, 2, 1, 1, 299]);
+
+// The whole way through the server, for a paid and a free product
+const asked = globalThis.fetch, sec = Math.floor(Date.now() / 1000) - 5, fire = db.collection;
+globalThis.fetch = (async (u: any, o: any) => String(u).includes('api.razorpay.com')
+  ? { ok: true, json: async () => ({ items: [{ created_at: sec, amount: 29900, notes: { uid: 'buyer', itemId: OFFER }, payments: { items: [{ status: 'captured', amount: 29900, created_at: sec }] } }, { created_at: sec, amount: 14900, notes: { uid: 'gift', itemId: KARUPPU }, payments: { items: [] } }] }) }
+  : asked(u, o)) as any;
+const nowIso = new Date().toISOString();
+(db as any).collection = (c: string) => {
+  const rows = c === 'visits' ? [visit('a', 'direct', nowIso, [0, 'page', `/products/${KARUPPU}`])] : c === 'checkoutEvents' ? [{ uid: 'paid', stage: 'free_claimed', at: nowIso }, { uid: 'paid', stage: 'free_failed', at: nowIso }] : [];
+  const q: any = { where: () => q, orderBy: () => q, limit: () => q, get: async () => ({ size: rows.length, docs: rows.map(d => ({ data: () => d })) }) };
+  return q;
+};
+const kr = await boss('item-report', { itemId: KARUPPU, days: 7 }), fr = await boss('item-report', { itemId: 'free-1', days: 7 }), or = await boss('offer-report');
+assert.deepEqual([kr.saw, kr.ordered, kr.paid, kr.left, kr.inBundles], [1, 1, 0, 1, 1]);
+assert.deepEqual([fr.paid, fr.income, fr.people.length], [1, 0, 1]);
+assert.deepEqual([or.paid, or.income, or.people[0].email], [1, 299, 'buyer@b.test']);
+assert.equal((await boss('item-report', { itemId: '../x' })).status, 400);
+assert.equal((await boss('item-report', { itemId: LEO }, 'paid')).status, 401);
+db.collection = fire; globalThis.fetch = asked;
+
 // Admin gives and takes
 await boss('give', { uid: 'nobody', itemId: RJ });
 assert.equal((await get('nobody', RJ)).status, 200); assert.ok(docs['users/nobody'].purchases.includes(RJ));
