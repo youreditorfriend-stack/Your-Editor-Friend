@@ -1,7 +1,7 @@
 // Portfolio page data and quote maths.
 // Everything comes from Firestore portfolio/data, which the admin panel edits:
 // add a video there and it shows up here, in its category. Prices are in prices.ts.
-import { KINDS, kindPrice, Market, money, quote, rupeePrice, VIDEO_KIND } from './prices';
+import { KINDS, kindPrice, Market, money, quote, rupeePrice, VIDEO_INR, VIDEO_KIND } from './prices';
 import { RECENT } from './recentWorks';
 
 export interface Work {
@@ -16,6 +16,7 @@ export interface Work {
 export interface WorkPrice {
   kind?: string; // key in KINDS
   inr?: number; // rupee price typed for this video in the admin panel; wins over the kind
+  own?: number; // the owner's rupee price for this film, used in India and Sri Lanka only
   exact: boolean; // false: lowest price of this category, shown as "from"
 }
 
@@ -72,7 +73,7 @@ const CATEGORY_KIND: Record<string, string> = {
 
 export function parsePortfolio(d: any): PortfolioData {
   const recent: Work[] = RECENT.map(r => ({ id: r.id, title: r.title, category: r.category, wide: !!r.wide, loop: `/works/${r.id}`, yt: r.yt }));
-  const prices: Record<string, WorkPrice> = Object.fromEntries(RECENT.map(r => [r.id, { kind: r.kind, exact: false }]));
+  const prices: Record<string, WorkPrice> = Object.fromEntries(RECENT.map(r => [r.id, { kind: r.kind, own: VIDEO_INR[r.id], exact: false }]));
   const works: Work[] = [];
   const added = new Map<string, number>();
   for (const c of d?.portfolio || []) {
@@ -88,7 +89,7 @@ export function parsePortfolio(d: any): PortfolioData {
       const known = VIDEO_KIND[id];
       const kind = known || CATEGORY_KIND[category];
       if (Number(p.price) > 0) prices[id] = { inr: Number(p.price), kind: known, exact: true };
-      else if (kind) prices[id] = { kind, exact: !!known };
+      else if (kind) prices[id] = { kind, own: VIDEO_INR[id], exact: !!known };
     }
   }
 
@@ -96,7 +97,10 @@ export function parsePortfolio(d: any): PortfolioData {
   return { recent, works, categories: [...new Set([...recent, ...works].map(w => w.category))], prices };
 }
 
-export const eachPrice = (p: WorkPrice, m: Market) => (p.inr ? rupeePrice(p.inr, m) : kindPrice(p.kind!, m));
+export const eachPrice = (p: WorkPrice, m: Market) => {
+  const inr = p.inr || (m.zone === 'IN' && p.own);
+  return inr ? rupeePrice(inr, m) : kindPrice(p.kind!, m);
+};
 
 export const workLink = (id: string) => `https://www.youreditorfriend.in/hire?v=${id}`;
 

@@ -21,15 +21,17 @@ assert.equal(quote(6000, 20, true).percent, 20);
 // User rule: no India video ends below the ₹800 market price, even with the largest discount
 for (const k of Object.values(KINDS)) assert.ok(quote(k.IN, 20, true).total / 20 >= 800, k.name);
 
-// Owner's rule, 2026-12-29: a 3D trip film is never under ₹15,000, also in a big order. 3D ads stay at ₹5,000 with the usual discount
+// Owner's rule, 2026-12-29: a 3D trip film is never under ₹15,000, also in a big order. 3D ads keep the usual discount
 for (const n of [1, 5, 10, 20, 60]) for (const full of [false, true]) assert.equal(quote(KINDS.trip3d.IN, n, full, 'trip3d').total, 15000 * n);
 assert.equal(eachPrice(parsePortfolio({}).prices['palakkad-trip'], marketFor('IN')), 15000);
-assert.equal(eachPrice(parsePortfolio({}).prices['ueir-anchor-sale'], marketFor('IN')), 5000);
-assert.equal(quote(5000, 10, false, 'blender').total, 45000);
+assert.equal(eachPrice(parsePortfolio({}).prices['ueir-anchor-sale'], marketFor('IN')), 6000);
+assert.equal(quote(6000, 10, false, 'blender').total, 54000);
+// A film with a price of its own: that price in India, the price of its kind abroad
+assert.deepEqual(['IN', 'LK', 'US'].map(c => eachPrice(parsePortfolio({}).prices['ottawa-home'], marketFor(c))), [4000, 13000, 90]);
 assert.match(whatsappText(parsePortfolio({}).recent[0], 10, { kind: 'trip3d', exact: false }, marketFor('IN'), true), /from ₹1,50,000$/m);
 
 // Countries
-assert.equal(kindPrice('talking', marketFor('IN')), 1500);
+assert.equal(kindPrice('talking', marketFor('IN')), 1800);
 assert.equal(kindPrice('talking', marketFor('AE')), 340);
 assert.equal(kindPrice('talking', marketFor('SG')), 250);
 assert.equal(kindPrice('talking', marketFor('MY')), 375);
@@ -44,7 +46,7 @@ const raw = {
   portfolio: [
     { label: 'REAL ESTATE', projects: [
       { title: 'a', link: 'https://youtube.com/shorts/wk4ezLigQ0Y?feature=share' },
-      { title: 'b', link: 'https://youtu.be/bbbbbbbbbbb' },
+      { title: 'b', link: 'https://youtu.be/bbbbbbbbbbb' }, { title: 'own price', link: 'https://youtu.be/V4oq96XTjeQ' },
       { title: 'off', enabled: false, link: 'https://youtu.be/ccccccccccc' }] },
     { label: 'NEW KIND', projects: [
       { id: 77, title: 'file', price: 7000, orientation: 'vertical', link: 'https://youtube.com/shorts/fffffffffff' }, { title: 'n', link: 'https://youtu.be/ddddddddddd' }] },
@@ -52,7 +54,7 @@ const raw = {
 };
 const d = parsePortfolio(raw);
 const IN = marketFor('IN');
-assert.deepEqual(d.works.map(w => w.id), ['fffffffffff', 'wk4ezLigQ0Y', 'bbbbbbbbbbb', 'ddddddddddd']); // the one with an adding time first
+assert.deepEqual(d.works.map(w => w.id), ['fffffffffff', 'wk4ezLigQ0Y', 'bbbbbbbbbbb', 'V4oq96XTjeQ', 'ddddddddddd']); // the one with an adding time first
 assert.ok(d.categories.includes('Real estate') && d.categories.includes('New kind'));
 // Owner's rule, 2026-12-27: Ueir Organic is never in "AI ads"; among the newest works only Blossam Deccors is.
 for (const r of RECENT) if (r.id.startsWith('ueir-')) assert.equal(r.category, 'AI + 3D ads', r.id);
@@ -63,11 +65,11 @@ for (const r of RECENT) {
   assert.ok(KINDS[r.kind] && existsSync(`public/works/${r.id}.mp4`) && existsSync(`public/works/${r.id}.jpg`), r.id);
   assert.equal(priceFor(raw, r.id, 1), null); // "from" prices are never charged online
 }
-assert.deepEqual([eachPrice(d.prices.wk4ezLigQ0Y, IN), d.prices.wk4ezLigQ0Y.exact], [2000, true]);
-assert.deepEqual([eachPrice(d.prices.bbbbbbbbbbb, IN), d.prices.bbbbbbbbbbb.exact], [1500, false]);
+assert.deepEqual([eachPrice(d.prices.wk4ezLigQ0Y, IN), d.prices.wk4ezLigQ0Y.exact], [2500, true]);
+assert.deepEqual([eachPrice(d.prices.bbbbbbbbbbb, IN), d.prices.bbbbbbbbbbb.exact], [3000, false]);
 assert.equal(eachPrice(d.prices.fffffffffff, IN), 7000);
 assert.equal(d.prices.ddddddddddd, undefined);
-assert.match(whatsappText(d.works[1], 10, d.prices.wk4ezLigQ0Y, IN, true), /₹17,000 \(15% off included\)/);
+assert.match(whatsappText(d.works[1], 10, d.prices.wk4ezLigQ0Y, IN, true), /₹21,250 \(15% off included\)/);
 assert.match(whatsappText(d.works[1], 1, d.prices.wk4ezLigQ0Y, marketFor('AE'), false), /AED 525/);
 assert.doesNotMatch(whatsappText(d.works[0], 6, undefined, IN, false), /₹/);
 // The server must charge exactly what the page shows, for every priced video.

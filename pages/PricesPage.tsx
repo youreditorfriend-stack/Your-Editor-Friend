@@ -5,7 +5,7 @@ import { Clip } from '../components/Clip';
 import { useDetailContext } from '../components/Layout';
 import { record } from '../src/lib/behaviour';
 import { addInterest } from '../src/lib/interest';
-import { parsePortfolio, Work, workLink } from '../src/lib/portfolio';
+import { eachPrice, parsePortfolio, Work, workLink } from '../src/lib/portfolio';
 import { getWhatsAppLink } from '../src/lib/site';
 import { kindPrice, KINDS, Market, marketFor, money, quote, visitorCountry } from '../src/lib/prices';
 import './portfolio.css';
@@ -14,7 +14,7 @@ import './portfolio.css';
 // On a computer all films of the chosen kind stand side by side.
 interface Choice { kind: string; name: string; text: string; first?: string }
 const CHOICES: Choice[] = [
-  { kind: 'talking', name: 'Reel edit', text: 'You send the footage. I add captions, extra shots and sound.', first: 'ottawa-home' },
+  { kind: 'talking', name: 'Reel edit', text: 'You send the footage. I add captions, extra shots and sound.', first: 'gem-stones' },
   { kind: 'motion', name: 'Motion', text: 'Your point, explained with animation.', first: 'stylist-site' },
   { kind: 'ai_story', name: 'AI ad', text: 'No shoot. I make the people, the place and the ad.' },
   { kind: 'blender', name: '3D ad', text: 'Your offer in big 3D, inside your own video.', first: 'ueir-anchor-sale' },
@@ -35,11 +35,13 @@ interface Film { work: Work; choice: Choice }
 interface ViewProps { choices: Choice[]; films: Film[]; start: number; market: Market | null }
 
 const filmsOf = (choices: Choice[]): Film[] => choices.flatMap(c => {
-  const list = SHOWN.recent.filter(w => kindOf(w) === c.kind);
+  // Films with a price of their own come last, so the first film always has the price on the button.
+  const list = SHOWN.recent.filter(w => kindOf(w) === c.kind).sort((a, b) => (SHOWN.prices[a.id].own || 0) - (SHOWN.prices[b.id].own || 0));
   return [...list.filter(w => w.id === c.first), ...list.filter(w => w.id !== c.first)].map(work => ({ work, choice: c }));
 });
 const cashFor = (market: Market | null) => (kind: string) => (market ? money(kindPrice(kind, market), market.currency) : '…');
-const askLink = ({ work, choice }: Film, market: Market | null) => getWhatsAppLink(`Hi Janish, I want a video like this:\n${work.title}\n${workLink(work.id)}${market ? `\nPrice shown on the website: from ${cashFor(market)(choice.kind)} for one (${KINDS[choice.kind].name})` : ''}`);
+const filmCash = ({ work }: Film, market: Market | null) => (market ? money(eachPrice(SHOWN.prices[work.id], market), market.currency) : '…');
+const askLink = (film: Film, market: Market | null, { work, choice } = film) => getWhatsAppLink(`Hi Janish, I want a video like this:\n${work.title}\n${workLink(work.id)}${market ? `\nPrice shown on the website: from ${filmCash(film, market)} for one (${KINDS[choice.kind].name})` : ''}`);
 const OTHER = getWhatsAppLink('Hi Janish, how much for a video like this?\n');
 
 /** Notes how long the visitor stayed with one film. */
@@ -53,9 +55,9 @@ function useWatched(film?: Work) {
   }, [film]);
 }
 
-const Pack: React.FC<{ kind: string; market: Market | null; className: string }> = ({ kind, market, className }) => {
+const Pack: React.FC<{ film: Film; market: Market | null; className: string }> = ({ film, market, className }) => {
   if (!market) return null;
-  const pack = quote(kindPrice(kind, market), PACK, false, kind);
+  const pack = quote(eachPrice(SHOWN.prices[film.work.id], market), PACK, false, film.choice.kind);
   if (!pack.saved) return null;
   return <p className={className}><b>{PACK} videos: {money(pack.total, market.currency)}</b> You save {money(pack.saved, market.currency)}</p>;
 };
@@ -142,7 +144,7 @@ const PricesWall: React.FC<ViewProps> = ({ choices, films, start, market }) => {
       </>}
       </div>
       <div className="rw-foot">
-        <div><p>{choice.text}</p><Pack kind={choice.kind} market={market} className="rl-pack" /></div>
+        <div><p>{choice.text}{filmCash(picked, market) !== cash(choice.kind) && <b> This one: from {filmCash(picked, market)}</b>}</p><Pack film={picked} market={market} className="rl-pack" /></div>
         <a className="pf-go" target="_blank" rel="noopener noreferrer" onClick={() => addInterest('want:hire', 3)} href={askLink(picked, market)}><MessageCircle size={20} /> Ask for this</a>
         <a className="rw-other" target="_blank" rel="noopener noreferrer" href={OTHER}>Something else? Send me a video you like</a>
       </div>
@@ -233,8 +235,8 @@ const PricesReel: React.FC<ViewProps> = ({ choices, films, start, market }) => {
               <div className="rl-text">
                 <h2>{choice.name}</h2>
                 <p>{choice.text}</p>
-                <p className="rl-price"><span>from</span> {cash(choice.kind)}</p>
-                <Pack kind={choice.kind} market={market} className="rl-pack" />
+                <p className="rl-price"><span>from</span> {filmCash(film, market)}</p>
+                <Pack film={film} market={market} className="rl-pack" />
                 <a className="pf-go" target="_blank" rel="noopener noreferrer" tabIndex={i === at ? 0 : -1} onClick={() => addInterest('want:hire', 3)}
                   href={askLink(film, market)}><MessageCircle size={20} /> Ask for this</a>
               </div>

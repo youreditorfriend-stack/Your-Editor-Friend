@@ -119,7 +119,7 @@ export default async function handler(req: any, res: any) {
       const desc = "Watch my edits, swipe to compare prices and book on WhatsApp. Shop offer ads, AI and 3D ads, real estate reels, talking head reels, motion graphics and title animation. From ₹1,000 a video.";
       const ld = {
         "@context": "https://schema.org", "@type": "ProfessionalService", name: "Your Editor Friend", url: `${origin}/hire`, image: `${origin}/works/ueir-3d.jpg`,
-        telephone: "+91 63743 43169", areaServed: ["IN", "AE", "SG", "MY", "US", "GB", "CA"], knowsLanguage: ["ta", "en"], priceRange: "₹1,000 - ₹15,000",
+        telephone: "+91 63743 43169", areaServed: ["IN", "AE", "SG", "MY", "US", "GB", "CA"], knowsLanguage: ["ta", "en"], priceRange: "₹1,000 - ₹40,000",
         makesOffer: ["Video editing", "AI video ads", "3D product ads", "Real estate reels", "Motion graphics", "Movie title design"].map(name => ({ "@type": "Offer", itemOffered: { "@type": "Service", name } })),
       };
       const tags = [
