@@ -40,11 +40,12 @@ export const WorkViewer: React.FC<{
   const closeRef = useRef<HTMLButtonElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const [payFull, setPayFull] = useState(false);
-  const full = payFull && count >= DEALS[0].min;
-  const q = price && market ? quote(eachPrice(price, market), count, full) : null;
+  const pack = !KINDS[price?.kind || '']?.noPack; // some kinds have no discount for many videos
+  const full = payFull && pack && count >= DEALS[0].min;
+  const q = price && market ? quote(eachPrice(price, market), count, full, price.kind) : null;
   const cash = (n: number) => money(n, market?.currency || 'INR');
   const canPay = !!q && !!price?.exact && market?.currency === 'INR'; // foreign cards are not switched on yet
-  const next = DEALS.find(t => count < t.min);
+  const next = pack ? DEALS.find(t => count < t.min) : undefined;
   const picks = [1, ...DEALS.map(t => t.min)];
   const kind = price?.kind ? KINDS[price.kind] : undefined;
 
@@ -255,7 +256,7 @@ export const WorkViewer: React.FC<{
             <button type="button" aria-label="One more" disabled={count >= 60} onClick={() => setCount(c => Math.min(60, c + 1))}><Plus size={18} /></button>
           </span>
         </div>
-        {q && count >= DEALS[0].min && (
+        {q && pack && count >= DEALS[0].min && (
           <div className="pf-how" role="group" aria-label="How do you want to pay?">
             <button type="button" aria-pressed={!payFull} onClick={() => setPayFull(false)}>Half now<small>{q.percent - (payFull ? FULL_PAY_EXTRA : 0)}% off</small></button>
             <button type="button" aria-pressed={payFull} onClick={() => setPayFull(true)}>All now<small>{q.percent + (payFull ? 0 : FULL_PAY_EXTRA)}% off</small></button>

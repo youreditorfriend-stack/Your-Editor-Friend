@@ -21,6 +21,13 @@ assert.equal(quote(6000, 20, true).percent, 20);
 // User rule: no India video ends below the ₹800 market price, even with the largest discount
 for (const k of Object.values(KINDS)) assert.ok(quote(k.IN, 20, true).total / 20 >= 800, k.name);
 
+// Owner's rule, 2026-12-29: a 3D trip film is never under ₹15,000, also in a big order. 3D ads stay at ₹5,000 with the usual discount
+for (const n of [1, 5, 10, 20, 60]) for (const full of [false, true]) assert.equal(quote(KINDS.trip3d.IN, n, full, 'trip3d').total, 15000 * n);
+assert.equal(eachPrice(parsePortfolio({}).prices['palakkad-trip'], marketFor('IN')), 15000);
+assert.equal(eachPrice(parsePortfolio({}).prices['ueir-anchor-sale'], marketFor('IN')), 5000);
+assert.equal(quote(5000, 10, false, 'blender').total, 45000);
+assert.match(whatsappText(parsePortfolio({}).recent[0], 10, { kind: 'trip3d', exact: false }, marketFor('IN'), true), /from ₹1,50,000$/m);
+
 // Countries
 assert.equal(kindPrice('talking', marketFor('IN')), 1500);
 assert.equal(kindPrice('talking', marketFor('AE')), 340);

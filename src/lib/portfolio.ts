@@ -109,7 +109,7 @@ export function whatsappText(w: Work, count: number, price: WorkPrice | undefine
     `Videos: ${count}`,
   ];
   if (price) {
-    const q = quote(eachPrice(price, m), count, payFull);
+    const q = quote(eachPrice(price, m), count, payFull, price.kind);
     if (price.kind) lines.push(`Kind: ${KINDS[price.kind].name}`);
     lines.push(`Price shown on the website: ${price.exact ? '' : 'from '}${money(q.total, m.currency)}${q.percent ? ` (${q.percent}% off included)` : ''}`);
     lines.push(payFull ? 'I will pay the full amount now.' : 'I will pay half now, half on delivery.');

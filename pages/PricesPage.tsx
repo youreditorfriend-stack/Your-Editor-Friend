@@ -18,6 +18,7 @@ const CHOICES: Choice[] = [
   { kind: 'motion', name: 'Motion', text: 'Your point, explained with animation.', first: 'stylist-site' },
   { kind: 'ai_story', name: 'AI ad', text: 'No shoot. I make the people, the place and the ad.' },
   { kind: 'blender', name: '3D ad', text: 'Your offer in big 3D, inside your own video.', first: 'ueir-anchor-sale' },
+  { kind: 'trip3d', name: '3D trip', text: 'Your trip with a 3D car, made in Blender and AI.' },
 ];
 const PACK = 10;
 const SHOWN = parsePortfolio({});
@@ -54,7 +55,8 @@ function useWatched(film?: Work) {
 
 const Pack: React.FC<{ kind: string; market: Market | null; className: string }> = ({ kind, market, className }) => {
   if (!market) return null;
-  const pack = quote(kindPrice(kind, market), PACK);
+  const pack = quote(kindPrice(kind, market), PACK, false, kind);
+  if (!pack.saved) return null;
   return <p className={className}><b>{PACK} videos: {money(pack.total, market.currency)}</b> You save {money(pack.saved, market.currency)}</p>;
 };
 
@@ -199,11 +201,17 @@ const PricesReel: React.FC<ViewProps> = ({ choices, films, start, market }) => {
   }, [at, films]);
 
   const now = films[at]?.choice;
+  // Long prices (LKR, AED) do not all fit on a phone: the buttons scroll sideways and the chosen one comes into view.
+  const kinds = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = kinds.current!, b = row.querySelector<HTMLElement>('[aria-pressed=true]');
+    if (b) row.scrollTo({ left: b.offsetLeft - (row.clientWidth - b.offsetWidth) / 2, behavior: still() ? 'instant' : 'smooth' });
+  }, [now, market]);
 
   return (
     <div className="pf rl">
       <h1 className="rl-h1">Prices</h1>
-      <nav className="rl-kinds" aria-label="Kinds of video">
+      <nav className="rl-kinds" aria-label="Kinds of video" ref={kinds}>
         {choices.map(c => (
           <button key={c.kind} type="button" aria-pressed={c === now} onClick={() => { addInterest('want:hire', 1); go(films.findIndex(f => f.choice === c), false); }}>
             {c.name}<b>{cash(c.kind)}</b>

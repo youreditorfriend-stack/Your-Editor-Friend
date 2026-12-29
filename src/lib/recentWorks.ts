@@ -6,7 +6,7 @@ export interface RecentWork { id: string; title: string; category: string; kind:
 
 export const RECENT: RecentWork[] = [
   { id: 'ueir-3d', title: 'Ueir Organic, 3D scenes in Blender', category: 'AI + 3D ads', kind: 'blender' },
-  { id: 'palakkad-trip', title: 'Palakkad trip with a 3D car', category: 'AI + 3D ads', kind: 'blender' },
+  { id: 'palakkad-trip', title: 'Palakkad trip with a 3D car', category: 'AI + 3D ads', kind: 'trip3d' },
   { id: 'ueir-65-offer', title: 'Ueir Organic, New Year offer', category: 'AI + 3D ads', kind: 'blender' },
   { id: 'ueir-grand-sale', title: 'Ueir Organic, Grand New Year sale', category: 'AI + 3D ads', kind: 'blender' },
   { id: 'ueir-store-offer', title: 'Ueir Organic, store offer', category: 'AI + 3D ads', kind: 'blender' },
